@@ -1,4 +1,4 @@
--- Strako: sponsor upload links
+-- Starko: sponsor upload links
 -- Run once in Supabase: Dashboard → SQL Editor → New query → paste → Run.
 
 -- What each uploaded asset is for, what was uploaded, and how the automatic check went

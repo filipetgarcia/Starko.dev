@@ -1,4 +1,4 @@
--- Fictional demo data for Riverside FC (Strake). Safe to re-run: it rebuilds the demo workspace.
+-- Fictional demo data for Riverside FC (Starko). Safe to re-run: it rebuilds the demo workspace.
 -- The invite email below is only used once login is added; it can stay as it is for now.
 -- Dates are relative to today, so "this week" always has something due.
 
@@ -115,7 +115,7 @@ begin
     (org, kestrel,     now() - interval '2 days'),
     (org, oakmill,     now() - interval '1 day');
 
-  -- ───────────── Strake additions: contacts, asset library, allocations, proof, playbooks, inbox ─────────────
+  -- ───────────── Starko additions: contacts, asset library, allocations, proof, playbooks, inbox ─────────────
   update public.partners set contact_name = 'Priya Shah',   contract_end = current_date + 540 where id = harbour;
   update public.partners set contact_name = 'Tom Reilly',   contract_end = current_date + 180 where id = northline;
   update public.partners set contact_name = 'Hannah Moss',  contract_end = current_date + 90  where id = brightwater;

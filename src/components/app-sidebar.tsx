@@ -58,7 +58,7 @@ export function AppSidebar({ workspaceName, userName, userEmail, initials }: App
             S
           </div>
           <span className="text-[15px] font-semibold tracking-tight text-foreground">
-            Strake
+            Starko
           </span>
         </div>
         <div className="relative">

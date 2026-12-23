@@ -1,4 +1,4 @@
--- Strake: asset library, partner hub, allocations, proof approval, AI inbox and activation plans.
+-- Starko: asset library, partner hub, allocations, proof approval, AI inbox and activation plans.
 -- Run once in Supabase: Dashboard → SQL Editor → New query → paste → Run.
 
 -- ─────────────────────────────────────────────────────────────

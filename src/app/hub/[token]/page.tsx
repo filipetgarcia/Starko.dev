@@ -23,7 +23,7 @@ export default function HubPage({ params }: PageProps<"/hub/[token]">) {
       <Suspense fallback={<div className="mx-auto mt-10 h-40 max-w-4xl animate-pulse rounded-xl bg-muted" />}>
         <HubContent params={params} />
       </Suspense>
-      <p className="py-8 text-center text-xs text-muted-foreground">Powered by Strake</p>
+      <p className="py-8 text-center text-xs text-muted-foreground">Powered by Starko</p>
     </div>
   )
 }

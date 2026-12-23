@@ -1,4 +1,4 @@
--- Strako V0.1 schema
+-- Starko V0.1 schema
 -- Run once in Supabase: Dashboard → SQL Editor → New query → paste → Run.
 
 -- ─────────────────────────────────────────────────────────────

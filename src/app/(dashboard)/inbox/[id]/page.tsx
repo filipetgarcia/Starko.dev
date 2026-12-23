@@ -110,7 +110,7 @@ export default async function MessagePage({ params }: PageProps<"/inbox/[id]">) 
             </div>
           )}
 
-          <Section title="Suggested actions" description="Accept to write it into Strake. Nothing happens until you do." flush>
+          <Section title="Suggested actions" description="Accept to write it into Starko. Nothing happens until you do." flush>
             {actions.length === 0 && <Empty>{m.status === "new" ? "Process this email to get suggestions." : "No actions needed."}</Empty>}
             <ul className="divide-y">
               {actions.map((a) => {
@@ -163,7 +163,7 @@ export default async function MessagePage({ params }: PageProps<"/inbox/[id]">) 
 
         <Section
           title="Draft reply"
-          description="Edit, then copy it or open it in your email app. Strake never sends anything on its own."
+          description="Edit, then copy it or open it in your email app. Starko never sends anything on its own."
           actions={
             draft && (
               <>

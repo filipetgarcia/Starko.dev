@@ -1,4 +1,4 @@
-# Strake
+# Starko
 
 Commercial operations for sports clubs: partners, assets, activations, partner hubs and an AI inbox.
 Built with Next.js (App Router, Cache Components), Supabase (Postgres + Storage) and Vercel.
