@@ -1,0 +1,327 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import { notFound } from "next/navigation"
+import { ArrowLeft, ExternalLink, Mail } from "lucide-react"
+
+import { AssetRow } from "@/components/asset-list"
+import { CopyLinkButton } from "@/components/copy-link-button"
+import { FileUploader } from "@/components/file-uploader"
+import { Empty, PageHeader, Section, Stat, inputClass, selectClass } from "@/components/page-header"
+import { Badge } from "@/components/ui/badge"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { fmtDate, fmtDay, plural, relativeDue } from "@/lib/format"
+import { KIND_LABELS, getPartnerDetail } from "@/lib/partners"
+import { ALL_ACCEPTED } from "@/lib/specs"
+import { getWorkspace } from "@/lib/workspace"
+import {
+  addAllocation,
+  archiveAsset,
+  confirmClubUpload,
+  decideRequest,
+  ensureHubLink,
+  prepareClubUpload,
+  restoreAsset,
+} from "../actions"
+
+export const metadata: Metadata = { title: "Partner" }
+
+const PROOF_LABEL = { pending: "Awaiting partner", approved: "Signed off", queried: "Queried" } as const
+
+export default async function PartnerPage({ params }: PageProps<"/partners/[id]">) {
+  const { id } = await params
+  const workspace = await getWorkspace()
+  const detail = await getPartnerDetail(workspace.organisation!.id, id)
+  if (!detail) notFound()
+
+  const { partner, assets, allocations, requests, obligations, proof, activations, hubToken } = detail
+  const live = assets.filter((a) => a.lifecycle !== "archived")
+  const archived = assets.filter((a) => a.lifecycle === "archived")
+  const byKind = Object.entries(
+    live.reduce<Record<string, typeof live>>((acc, a) => ((acc[a.kind] ??= []).push(a), acc), {})
+  )
+  const pendingRequests = requests.filter((r) => r.status === "requested")
+  const queried = proof.filter((p) => p.partner_status === "queried")
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Link href="/partners" className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Partners
+      </Link>
+
+      <PageHeader
+        eyebrow={partner.tier}
+        title={partner.name}
+        description={
+          <>
+            {partner.contact_name}
+            {partner.contact_email && (
+              <>
+                {" · "}
+                <a href={`mailto:${partner.contact_email}`} className="inline-flex items-center gap-1 hover:underline">
+                  <Mail className="size-3" />
+                  {partner.contact_email}
+                </a>
+              </>
+            )}
+            {partner.contract_end ? ` · contract ends ${fmtDate(partner.contract_end)}` : ""}
+          </>
+        }
+        actions={
+          hubToken ? (
+            <>
+              <CopyLinkButton path={`/hub/${hubToken}`} />
+              <Link href={`/hub/${hubToken}`} target="_blank" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <ExternalLink /> Open partner hub
+              </Link>
+            </>
+          ) : (
+            <form action={ensureHubLink}>
+              <input type="hidden" name="partnerId" value={partner.id} />
+              <Button size="sm">Create partner hub link</Button>
+            </form>
+          )
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Live assets" value={live.length} detail={`${archived.length} in the archive`} />
+        <Stat label="Open obligations" value={obligations.length} detail={`${obligations.filter((o) => !o.asset_id).length} still need artwork`} />
+        <Stat
+          label="Requests to review"
+          value={pendingRequests.length}
+          detail={pendingRequests.length ? "Tickets and hospitality" : "Nothing waiting"}
+        />
+        <Stat label="Proof queried" value={queried.length} detail={`${proof.filter((p) => p.partner_status === "approved").length} signed off`} />
+      </div>
+
+      <Section
+        title="Asset library"
+        description="What's live for this partner right now. Older versions move to the archive, so nothing is lost."
+        flush
+      >
+        {byKind.length === 0 && <Empty>No live assets yet.</Empty>}
+        {byKind.map(([kind, list]) => (
+          <div key={kind}>
+            <p className="bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground">{KIND_LABELS[kind] ?? kind}</p>
+            <ul className="divide-y">
+              {list.map((a) => (
+                <AssetRow key={a.id} asset={a}>
+                  <details className="group relative">
+                    <summary className={buttonVariants({ variant: "ghost", size: "sm" }) + " cursor-pointer list-none"}>
+                      New version
+                    </summary>
+                    <div className="absolute right-0 z-20 mt-1 w-80 rounded-lg border bg-popover p-3 shadow-lg">
+                      <FileUploader
+                        prepare={prepareClubUpload.bind(null, partner.id)}
+                        confirm={confirmClubUpload.bind(null, partner.id, a.id)}
+                        accept={ALL_ACCEPTED.join(",")}
+                        notePlaceholder="What changed?"
+                        buttonLabel="Replace"
+                      />
+                    </div>
+                  </details>
+                  <form action={archiveAsset}>
+                    <input type="hidden" name="assetId" value={a.id} />
+                    <input type="hidden" name="partnerId" value={partner.id} />
+                    <Button variant="ghost" size="sm" className="text-muted-foreground">
+                      Archive
+                    </Button>
+                  </form>
+                </AssetRow>
+              ))}
+            </ul>
+          </div>
+        ))}
+        <div className="border-t px-4 py-4">
+          <p className="mb-2 text-xs font-medium text-muted-foreground">Add an asset</p>
+          <FileUploader
+            prepare={prepareClubUpload.bind(null, partner.id)}
+            confirm={confirmClubUpload.bind(null, partner.id, null)}
+            accept={ALL_ACCEPTED.join(",")}
+            askTitle
+            askKind
+          />
+        </div>
+        {archived.length > 0 && (
+          <details className="border-t">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-muted-foreground hover:text-foreground">
+              Archive · {plural(archived.length, "asset")}
+            </summary>
+            <ul className="divide-y border-t">
+              {archived.map((a) => (
+                <AssetRow key={a.id} asset={a}>
+                  <form action={restoreAsset}>
+                    <input type="hidden" name="assetId" value={a.id} />
+                    <input type="hidden" name="partnerId" value={partner.id} />
+                    <Button variant="outline" size="sm">
+                      Make live again
+                    </Button>
+                  </form>
+                </AssetRow>
+              ))}
+            </ul>
+          </details>
+        )}
+      </Section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section title="Allocations" description="Season entitlements. Partners request these from their hub." flush>
+          {allocations.length === 0 && <Empty>No allocations set up.</Empty>}
+          <ul className="divide-y">
+            {allocations.map((a) => {
+              const pct = a.total ? Math.round(((a.used + a.pending) / a.total) * 100) : 0
+              return (
+                <li key={a.id} className="px-4 py-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-sm font-medium">{a.label}</p>
+                    <p className="text-sm tabular-nums">
+                      <span className="font-semibold">{a.remaining}</span>
+                      <span className="text-muted-foreground"> of {a.total} left</span>
+                    </p>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, pct)}%` }} />
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {a.used} used · {a.pending} requested · {a.season}
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
+          <form action={addAllocation} className="flex flex-col gap-2 border-t px-4 py-3 sm:flex-row">
+            <input type="hidden" name="partnerId" value={partner.id} />
+            <select name="kind" className={selectClass} defaultValue="tickets">
+              <option value="tickets">Tickets</option>
+              <option value="hospitality">Hospitality</option>
+              <option value="parking">Parking</option>
+              <option value="experience">Experience</option>
+              <option value="other">Other</option>
+            </select>
+            <input name="label" required placeholder="e.g. Matchday tickets" className={inputClass} />
+            <input name="total" required type="number" min={0} placeholder="Total" className={`${inputClass} sm:w-24`} />
+            <Button type="submit" variant="outline" size="sm" className="h-8">
+              Add
+            </Button>
+          </form>
+        </Section>
+
+        <Section title="Requests" description="Ticket and hospitality requests from the partner." flush>
+          {requests.length === 0 && <Empty>No requests yet.</Empty>}
+          <ul className="divide-y">
+            {requests.slice(0, 12).map((r) => (
+              <li key={r.id} className="flex items-center gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm">
+                    <span className="font-medium">{r.quantity}</span> × {r.allocation?.label}
+                    {r.fixture ? ` · vs ${r.fixture.opponent}` : ""}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {fmtDate(r.created_at)} · via {r.requested_by}
+                    {r.note ? ` · “${r.note}”` : ""}
+                  </p>
+                </div>
+                {r.status === "requested" ? (
+                  <div className="flex gap-1">
+                    {(["confirmed", "declined"] as const).map((s) => (
+                      <form key={s} action={decideRequest}>
+                        <input type="hidden" name="requestId" value={r.id} />
+                        <input type="hidden" name="partnerId" value={partner.id} />
+                        <input type="hidden" name="status" value={s} />
+                        <Button size="sm" variant={s === "confirmed" ? "default" : "ghost"}>
+                          {s === "confirmed" ? "Confirm" : "Decline"}
+                        </Button>
+                      </form>
+                    ))}
+                  </div>
+                ) : (
+                  <Badge variant={r.status === "confirmed" ? "outline" : "secondary"}>
+                    {r.status === "confirmed" ? "Confirmed" : "Declined"}
+                  </Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+
+        <Section title="Open obligations" description="Contract and league deliverables still to do." flush>
+          {obligations.length === 0 && <Empty>Everything is delivered.</Empty>}
+          <ul className="divide-y">
+            {obligations.map((o) => (
+              <li key={o.id} className="flex items-center gap-3 px-4 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm">{o.title}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {o.fixtures ? `vs ${o.fixtures.opponent} · ` : ""}due {fmtDay(o.due_date)}
+                  </p>
+                </div>
+                {o.asset_id ? <Badge variant="outline">Artwork in</Badge> : <Badge variant="secondary">Needs artwork</Badge>}
+              </li>
+            ))}
+          </ul>
+        </Section>
+
+        <Section
+          title="Activations"
+          description="Plans of action for this partner."
+          actions={
+            <Link href={`/activations?partner=${partner.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Plan activation
+            </Link>
+          }
+          flush
+        >
+          {activations.length === 0 && <Empty>No activations planned.</Empty>}
+          <ul className="divide-y">
+            {activations.map((a) => (
+              <li key={a.id}>
+                <Link href={`/activations/${a.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{a.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {fmtDay(a.activation_date)} · {relativeDue(a.activation_date)}
+                    </p>
+                  </div>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {a.done}/{a.steps} steps
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      </div>
+
+      <Section title="Proof of delivery" description="What the partner has seen, and whether they've signed it off." flush>
+        {proof.length === 0 && <Empty>No proof yet.</Empty>}
+        <ul className="divide-y">
+          {proof.slice(0, 10).map((p) => (
+            <li key={p.id} className="flex items-start gap-3 px-4 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm">{p.title ?? "Proof"}</p>
+                <p className="text-xs text-muted-foreground">
+                  {fmtDate(p.created_at)}
+                  {p.note ? ` · ${p.note}` : ""}
+                </p>
+                {p.partner_comment && <p className="mt-1 text-xs text-amber-900">Partner: “{p.partner_comment}”</p>}
+              </div>
+              <Badge
+                variant={p.partner_status === "approved" ? "outline" : "secondary"}
+                className={p.partner_status === "queried" ? "border-amber-200 bg-amber-50 text-amber-900" : undefined}
+              >
+                {PROOF_LABEL[p.partner_status]}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+        {proof.length > 10 && (
+          <div className="border-t px-4 py-2 text-right">
+            <Link href="/proof" className="text-xs text-muted-foreground hover:underline">
+              All proof →
+            </Link>
+          </div>
+        )}
+      </Section>
+    </div>
+  )
+}

@@ -3,14 +3,39 @@ import { FileCheck2, ImageOff, Link2, ListChecks, type LucideIcon } from "lucide
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import Link from "next/link"
+import { ArrowRight } from "lucide-react"
+
 import { getOverview } from "@/lib/overview"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { todayIso } from "@/lib/format"
 import { getWorkspace } from "@/lib/workspace"
 
 export const metadata: Metadata = { title: "Overview" }
 
 export default async function OverviewPage() {
   const workspace = await getWorkspace()
-  const { stats: s, partners } = await getOverview(workspace.organisation!.id)
+  const orgId = workspace.organisation!.id
+  const supabase = createAdminClient()
+  const [{ stats: s, partners }, inboxRes, requestsRes, stepsRes, queriedRes] = await Promise.all([
+    getOverview(orgId),
+    supabase.from("inbox_messages").select("id", { count: "exact", head: true }).eq("organisation_id", orgId).neq("status", "done"),
+    supabase.from("allocation_requests").select("id", { count: "exact", head: true }).eq("organisation_id", orgId).eq("status", "requested"),
+    supabase
+      .from("activation_steps")
+      .select("id, activations!inner(status)", { count: "exact", head: true })
+      .eq("organisation_id", orgId)
+      .is("done_at", null)
+      .lt("due_date", todayIso())
+      .in("activations.status", ["planned", "in_progress"]),
+    supabase.from("proof").select("id", { count: "exact", head: true }).eq("organisation_id", orgId).eq("partner_status", "queried"),
+  ])
+  const today = [
+    { label: "Emails to deal with", value: inboxRes.count ?? 0, href: "/inbox" },
+    { label: "Ticket requests to confirm", value: requestsRes.count ?? 0, href: "/partners" },
+    { label: "Overdue activation steps", value: stepsRes.count ?? 0, href: "/activations" },
+    { label: "Proof queried by partners", value: queriedRes.count ?? 0, href: "/proof" },
+  ]
   const firstName = workspace.displayName.split(" ")[0]
 
   const stats: { label: string; icon: LucideIcon; value: number; detail: string }[] = [
@@ -25,6 +50,18 @@ export default async function OverviewPage() {
       <div>
         <p className="text-sm text-muted-foreground">{workspace.organisation!.name}</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Welcome back, {firstName}</h1>
+      </div>
+
+      <div className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-4">
+        {today.map((t) => (
+          <Link key={t.label} href={t.href} className="group flex items-center justify-between gap-3 bg-card px-4 py-3 hover:bg-muted/50">
+            <div>
+              <p className="text-xs text-muted-foreground">{t.label}</p>
+              <p className={`text-xl font-semibold tabular-nums ${t.value ? "" : "text-muted-foreground"}`}>{t.value}</p>
+            </div>
+            <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        ))}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -54,7 +91,8 @@ export default async function OverviewPage() {
         <CardContent className="px-0">
           <ul className="divide-y border-t">
             {partners.map((sponsor) => (
-              <li key={sponsor.id} className="flex items-center gap-4 px-4 py-3">
+              <li key={sponsor.id}>
+                <Link href={`/partners/${sponsor.id}`} className="flex items-center gap-4 px-4 py-3 hover:bg-muted/50">
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-medium text-muted-foreground">
                   {sponsor.name.split(" ").map((word) => word[0]).slice(0, 2).join("")}
                 </div>
@@ -72,6 +110,7 @@ export default async function OverviewPage() {
                 ) : (
                   <Badge variant="outline">Up to date</Badge>
                 )}
+                </Link>
               </li>
             ))}
           </ul>

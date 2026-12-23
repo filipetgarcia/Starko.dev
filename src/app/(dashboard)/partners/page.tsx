@@ -1,16 +1,69 @@
 import type { Metadata } from "next"
-import { Handshake } from "lucide-react"
+import Link from "next/link"
+import { ChevronRight } from "lucide-react"
 
-import { PagePlaceholder } from "@/components/page-placeholder"
+import { Empty, PageHeader } from "@/components/page-header"
+import { Badge } from "@/components/ui/badge"
+import { fmtDate, initials, plural, relativeDue } from "@/lib/format"
+import { getPartnerList } from "@/lib/partners"
+import { getWorkspace } from "@/lib/workspace"
 
 export const metadata: Metadata = { title: "Partners" }
 
-export default function Page() {
+export default async function PartnersPage() {
+  const workspace = await getWorkspace()
+  const partners = await getPartnerList(workspace.organisation!.id)
+
   return (
-    <PagePlaceholder
-      title="Partners"
-      description="Your sponsors, their contracts and contacts."
-      icon={Handshake}
-    />
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        title="Partners"
+        description="Every partner, what's live for them, what they're owed and what's coming up."
+      />
+
+      <div className="rounded-xl border bg-card">
+        {partners.length === 0 && <Empty>No partners yet.</Empty>}
+        <ul className="divide-y">
+          {partners.map((p) => (
+            <li key={p.id}>
+              <Link href={`/partners/${p.id}`} className="flex items-center gap-4 px-4 py-3 hover:bg-muted/50">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-medium text-muted-foreground">
+                  {initials(p.name)}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{p.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {p.tier}
+                    {p.contact_name ? ` · ${p.contact_name}` : ""}
+                    {p.contract_end ? ` · contract ends ${fmtDate(p.contract_end)}` : ""}
+                  </p>
+                </div>
+                <div className="hidden w-32 text-xs text-muted-foreground md:block">
+                  {plural(p.liveAssets, "live asset")}
+                  <br />
+                  {p.archivedAssets} archived
+                </div>
+                <div className="hidden w-32 text-xs text-muted-foreground md:block">
+                  {p.tickets ? `${p.tickets.remaining} of ${p.tickets.total} tickets left` : "No ticket allocation"}
+                </div>
+                <div className="hidden w-48 truncate text-xs text-muted-foreground lg:block">
+                  {p.nextActivation
+                    ? `${p.nextActivation.title} · ${relativeDue(p.nextActivation.activation_date)}`
+                    : "No activation planned"}
+                </div>
+                {p.openObligations > 0 ? (
+                  <Badge variant="secondary" className="tabular-nums">
+                    {p.openObligations} open
+                  </Badge>
+                ) : (
+                  <Badge variant="outline">Up to date</Badge>
+                )}
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   )
 }

@@ -1,0 +1,132 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+
+import type { ConfirmInput, ConfirmResult, PrepareResult } from "@/components/file-uploader"
+import { recordAsset, setLifecycle } from "@/lib/assets"
+import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
+import { safeFileName, signedUploadUrl } from "@/lib/storage"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { getWorkspace } from "@/lib/workspace"
+
+async function orgId() {
+  const workspace = await getWorkspace()
+  const id = workspace.organisation?.id
+  if (!id) throw new Error("No workspace")
+  return id
+}
+
+async function ownsPartner(org: string, partnerId: string) {
+  const { data } = await createAdminClient()
+    .from("partners")
+    .select("id")
+    .eq("id", partnerId)
+    .eq("organisation_id", org)
+    .maybeSingle()
+  return Boolean(data)
+}
+
+function refresh(partnerId?: string) {
+  revalidatePath("/assets")
+  revalidatePath("/partners")
+  revalidatePath("/overview")
+  if (partnerId) revalidatePath(`/partners/${partnerId}`)
+}
+
+export async function archiveAsset(formData: FormData) {
+  const org = await orgId()
+  await setLifecycle(org, String(formData.get("assetId")), "archived")
+  refresh(String(formData.get("partnerId") ?? "") || undefined)
+}
+
+export async function restoreAsset(formData: FormData) {
+  const org = await orgId()
+  await setLifecycle(org, String(formData.get("assetId")), "live")
+  refresh(String(formData.get("partnerId") ?? "") || undefined)
+}
+
+// Gives a partner a hub link if they don't have a live one, so the club can share it.
+export async function ensureHubLink(formData: FormData) {
+  const org = await orgId()
+  const partnerId = String(formData.get("partnerId") ?? "")
+  if (!(await ownsPartner(org, partnerId))) return
+  const supabase = createAdminClient()
+  const { data: existing } = await supabase
+    .from("upload_links")
+    .select("id")
+    .eq("organisation_id", org)
+    .eq("partner_id", partnerId)
+    .neq("status", "revoked")
+    .gt("expires_at", new Date().toISOString())
+    .limit(1)
+    .maybeSingle()
+  if (!existing) {
+    await supabase
+      .from("upload_links")
+      .insert({ organisation_id: org, partner_id: partnerId, expires_at: new Date(Date.now() + 365 * 86_400_000).toISOString() })
+  }
+  refresh(partnerId)
+  revalidatePath("/upload-links")
+}
+
+export async function decideRequest(formData: FormData) {
+  const org = await orgId()
+  const status = String(formData.get("status"))
+  if (!["confirmed", "declined"].includes(status)) return
+  await createAdminClient()
+    .from("allocation_requests")
+    .update({ status })
+    .eq("id", String(formData.get("requestId")))
+    .eq("organisation_id", org)
+  refresh(String(formData.get("partnerId") ?? "") || undefined)
+}
+
+export async function addAllocation(formData: FormData) {
+  const org = await orgId()
+  const partnerId = String(formData.get("partnerId") ?? "")
+  const label = String(formData.get("label") ?? "").trim()
+  const total = Number(formData.get("total"))
+  const kind = String(formData.get("kind") ?? "tickets")
+  if (!label || !Number.isFinite(total) || total < 0 || !(await ownsPartner(org, partnerId))) return
+  await createAdminClient().from("allocations").insert({ organisation_id: org, partner_id: partnerId, label, total, kind })
+  refresh(partnerId)
+}
+
+// Club-side uploads into a partner's library (optionally replacing an existing asset).
+export async function prepareClubUpload(
+  partnerId: string,
+  file: { name: string; type: string; size: number }
+): Promise<PrepareResult> {
+  const org = await orgId()
+  if (!(await ownsPartner(org, partnerId))) return { ok: false, error: "Unknown partner." }
+  if (!ALL_ACCEPTED.includes(file.type)) return { ok: false, error: "Use a PNG, JPG, WebP, MP4, MOV or PDF file." }
+  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: "That file is over 50 MB." }
+  const signed = await signedUploadUrl(`${org}/${partnerId}/library/${Date.now()}-${safeFileName(file.name)}`)
+  if (!signed) return { ok: false, error: "Couldn't start the upload. Please try again." }
+  return { ok: true, path: signed.path, uploadToken: signed.token }
+}
+
+export async function confirmClubUpload(
+  partnerId: string,
+  replacesAssetId: string | null,
+  input: ConfirmInput
+): Promise<ConfirmResult> {
+  const org = await orgId()
+  if (!input.path.startsWith(`${org}/${partnerId}/library/`)) return { ok: false, error: "Upload didn't match this partner." }
+  const result = await recordAsset({
+    organisationId: org,
+    partnerId,
+    path: input.path,
+    fileName: input.fileName,
+    uploadedBy: "club",
+    title: input.title,
+    kind: input.kind,
+    replacesAssetId,
+    width: input.width,
+    height: input.height,
+    note: input.note,
+  })
+  if (!result.ok) return result
+  refresh(partnerId)
+  return { ok: true, message: result.replaced ? "New version is live. The old one is in the archive." : "Added to the library." }
+}

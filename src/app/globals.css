@@ -49,7 +49,7 @@
 }
 
 :root {
-  /* Strako: quiet light dashboard. Grey page, white cards, one muted accent. */
+  /* Strake: quiet light dashboard. Grey page, white cards, one muted accent. */
   --background: oklch(0.975 0.002 247);
   --foreground: oklch(0.21 0.01 260);
   --card: oklch(1 0 0);

@@ -1,36 +1,35 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Strake
 
-## Getting Started
+Commercial operations for sports clubs: partners, assets, activations, partner hubs and an AI inbox.
+Built with Next.js (App Router, Cache Components), Supabase (Postgres + Storage) and Vercel.
 
-First, run the development server:
+## What's in the MVP
+
+| Area | Where | What it does |
+| --- | --- | --- |
+| Overview | `/overview` | Today strip (emails, ticket requests, overdue steps, queried proof) and delivery stats |
+| Inbox | `/inbox` | Emails summarised, suggested actions you accept in one click, and a draft reply. Uses Claude if `ANTHROPIC_API_KEY` is set, otherwise built-in rules |
+| Partners | `/partners`, `/partners/[id]` | Live asset library with version history and archive, allocations and requests, obligations, activations, proof |
+| Activations | `/activations`, `/activations/[id]` | Plans built from playbooks, with step dates counted back from D-day, owners, and partner steps |
+| Asset library | `/assets` | Every partner asset: live, archived (restorable) and needs-fixing |
+| Partner hub | `/hub/[token]` | What partners see, with no login: to-dos, artwork uploads, their assets, tickets and hospitality, proof sign-off |
+| Proof | `/proof` | Partner sign-off status, with queries first |
+
+There's no login yet: everyone sees the demo club (`DEMO_ORG_SLUG`, default `riverside-fc`).
+
+## Getting started
 
 ```bash
+npm install
+cp .env.example .env.local   # fill in Supabase URL, anon key, service role key (and optionally ANTHROPIC_API_KEY)
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Database: run the files in `supabase/migrations/` in order (Supabase → SQL Editor), then `supabase/seed.sql` to
+(re)build the fictional demo club. **The seed deletes and rebuilds the `riverside-fc` workspace.**
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Storage
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+All file access goes through `src/lib/storage.ts` (Supabase Storage today). To move to Cloudflare R2 or S3 later,
+change that module only. Files live under `<organisation_id>/<partner_id>/...` in a private bucket and are opened with
+short-lived signed URLs.

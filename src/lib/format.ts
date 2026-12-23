@@ -1,0 +1,39 @@
+const TZ = "Europe/London"
+
+export const fmtDate = (d: string | Date) =>
+  new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: TZ })
+
+export const fmtDay = (d: string | Date) =>
+  new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: TZ })
+
+export const fmtDateTime = (d: string | Date) =>
+  new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: TZ })
+
+export const todayIso = () => new Date().toISOString().slice(0, 10)
+
+export const addDays = (iso: string, days: number) => {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+export const daysBetween = (fromIso: string, toIso: string) =>
+  Math.round((new Date(`${toIso}T12:00:00Z`).getTime() - new Date(`${fromIso}T12:00:00Z`).getTime()) / 86_400_000)
+
+export function relativeDue(iso: string) {
+  const diff = daysBetween(todayIso(), iso)
+  if (diff === 0) return "today"
+  if (diff === 1) return "tomorrow"
+  if (diff === -1) return "yesterday"
+  return diff > 0 ? `in ${diff} days` : `${-diff} days ago`
+}
+
+export const initials = (name: string) =>
+  name
+    .split(" ")
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase()
+
+export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`

@@ -10,8 +10,8 @@ const inter = Inter({
 })
 
 export const metadata: Metadata = {
-  title: { default: "Strako", template: "%s · Strako" },
-  description: "Sponsorship delivery for football clubs.",
+  title: { default: "Strake", template: "%s · Strake" },
+  description: "Commercial operations for sports clubs: partners, assets, activations and inbox.",
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

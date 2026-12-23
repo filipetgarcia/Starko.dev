@@ -10,7 +10,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 import { createUploadLink, revokeUploadLink } from "./actions"
 
-export const metadata: Metadata = { title: "Upload links" }
+export const metadata: Metadata = { title: "Partner hubs" }
 
 type LinkRow = {
   id: string
@@ -61,9 +61,9 @@ export default async function UploadLinksPage() {
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Upload links</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Partner hubs</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Send a partner their link. They upload artwork against each item, and every file is checked against the spec.
+          Each partner gets a private hub link: they upload artwork, manage their assets, request tickets, tick off their activation steps and sign off proof. No login needed.
         </p>
       </div>
 
@@ -122,9 +122,9 @@ export default async function UploadLinksPage() {
                     <Badge variant="secondary">Awaiting partner</Badge>
                   )}
                   <div className="flex items-center gap-2">
-                    <CopyLinkButton path={`/u/${link.token}`} />
+                    <CopyLinkButton path={`/hub/${link.token}`} />
                     <Link
-                      href={`/u/${link.token}`}
+                      href={`/hub/${link.token}`}
                       target="_blank"
                       className={buttonVariants({ variant: "ghost", size: "sm" })}
                     >

@@ -58,7 +58,7 @@ export function AppSidebar({ workspaceName, userName, userEmail, initials }: App
             S
           </div>
           <span className="text-[15px] font-semibold tracking-tight text-foreground">
-            Strako
+            Strake
           </span>
         </div>
         <div className="relative">
@@ -82,7 +82,7 @@ export function AppSidebar({ workspaceName, userName, userEmail, initials }: App
                 {group.items.map((item) => (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
-                      isActive={pathname === item.href}
+                      isActive={pathname === item.href || pathname.startsWith(`${item.href}/`)}
                       render={<Link href={item.href} />}
                       className="data-active:bg-accent data-active:font-medium data-active:text-accent-foreground"
                     >

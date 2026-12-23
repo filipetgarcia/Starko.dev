@@ -1,5 +1,7 @@
 import {
   Building2,
+  Inbox,
+  Rocket,
   CalendarDays,
   ClipboardCheck,
   FileCheck2,
@@ -22,16 +24,18 @@ export const navGroups: NavGroup[] = [
     label: "General",
     items: [
       { title: "Overview", href: "/overview", icon: LayoutDashboard },
-      { title: "Fixtures", href: "/fixtures", icon: CalendarDays },
-      { title: "Obligations", href: "/obligations", icon: ListChecks },
+      { title: "Inbox", href: "/inbox", icon: Inbox },
       { title: "Partners", href: "/partners", icon: Handshake },
+      { title: "Activations", href: "/activations", icon: Rocket },
+      { title: "Obligations", href: "/obligations", icon: ListChecks },
+      { title: "Fixtures", href: "/fixtures", icon: CalendarDays },
     ],
   },
   {
     label: "Delivery",
     items: [
-      { title: "Assets", href: "/assets", icon: FolderOpen },
-      { title: "Upload links", href: "/upload-links", icon: Link2 },
+      { title: "Asset library", href: "/assets", icon: FolderOpen },
+      { title: "Partner hubs", href: "/upload-links", icon: Link2 },
       { title: "Proof", href: "/proof", icon: FileCheck2 },
     ],
   },

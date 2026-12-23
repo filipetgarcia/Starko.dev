@@ -17,7 +17,7 @@ async function loadObligation(token: string, obligationId: string) {
   const supabase = createAdminClient()
   const { data: obligation } = await supabase
     .from("obligations")
-    .select("id, placement, organisation_id, partner_id, status")
+    .select("id, title, placement, organisation_id, partner_id, status")
     .eq("id", obligationId)
     .maybeSingle()
 
@@ -110,6 +110,11 @@ export async function confirmUpload(
       width,
       height,
       partner_note: input.note?.trim().slice(0, 1000) || null,
+      title: obligation.title,
+      channel: obligation.placement,
+      kind: mimeType.startsWith("video/") ? "video" : "artwork",
+      lifecycle: "live",
+      uploaded_by: "partner",
       spec_status: result.status,
       spec_notes: result.notes.join(" ") || null,
     })
@@ -119,6 +124,13 @@ export async function confirmUpload(
 
   if (result.status === "passed") {
     await supabase.from("obligations").update({ asset_id: asset.id }).eq("id", obligation.id)
+    // Earlier files for this item move to the archive; they are kept, not deleted.
+    await supabase
+      .from("assets")
+      .update({ lifecycle: "archived", archived_at: new Date().toISOString(), valid_to: new Date().toISOString().slice(0, 10) })
+      .eq("obligation_id", obligation.id)
+      .eq("lifecycle", "live")
+      .neq("id", asset.id)
   }
 
   // Close the link once nothing is missing for this partner
@@ -134,6 +146,7 @@ export async function confirmUpload(
   if (allDone) await supabase.from("upload_links").update({ status: "completed" }).eq("id", ctx.link.id)
 
   revalidatePath(`/u/${token}`)
+  revalidatePath(`/hub/${token}`)
   revalidatePath("/overview")
   revalidatePath("/upload-links")
   revalidatePath("/assets")

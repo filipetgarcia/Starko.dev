@@ -14,7 +14,8 @@ import { allNavItems } from "@/lib/nav"
 
 export function AppBreadcrumbs({ workspaceName }: { workspaceName: string }) {
   const pathname = usePathname()
-  const page = allNavItems.find((item) => item.href === pathname)
+  // Detail pages (e.g. /partners/123) sit under their section
+  const page = allNavItems.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
 
   return (
     <Breadcrumb>

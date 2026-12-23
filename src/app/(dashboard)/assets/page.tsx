@@ -1,142 +1,130 @@
 import type { Metadata } from "next"
-import { CheckCircle2, CircleAlert, Clock } from "lucide-react"
+import Link from "next/link"
 
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatBytes, friendlyType, specFor } from "@/lib/specs"
+import { AssetRow } from "@/components/asset-list"
+import { Empty, PageHeader, Stat } from "@/components/page-header"
+import { Button } from "@/components/ui/button"
+import { cn } from "cn"
+import { ASSET_COLUMNS, KIND_LABELS, withUrls, type AssetRecord } from "@/lib/partners"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
+import { archiveAsset, restoreAsset } from "../partners/actions"
 
-export const metadata: Metadata = { title: "Assets" }
+export const metadata: Metadata = { title: "Asset library" }
 
-type AssetRow = {
-  id: string
-  file_name: string
-  file_path: string | null
-  version: number
-  spec_status: "pending" | "passed" | "failed"
-  spec_notes: string | null
-  partner_note: string | null
-  mime_type: string | null
-  size_bytes: number | null
-  width: number | null
-  height: number | null
-  created_at: string
-  partners: { name: string } | null
-  obligations: { title: string; placement: string | null } | null
-}
+const VIEWS = [
+  { key: "live", label: "Live & scheduled" },
+  { key: "archived", label: "Archive" },
+  { key: "issues", label: "Needs fixing" },
+] as const
 
-const dateFmt = (d: string) =>
-  new Date(d).toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/London",
-  })
+export default async function AssetsPage({ searchParams }: PageProps<"/assets">) {
+  const sp = await searchParams
+  const view = (VIEWS.find((v) => v.key === sp.view)?.key ?? "live") as (typeof VIEWS)[number]["key"]
+  const kind = typeof sp.kind === "string" && KIND_LABELS[sp.kind] ? sp.kind : null
 
-export default async function AssetsPage() {
   const workspace = await getWorkspace()
   const supabase = createAdminClient()
-
   const { data, error } = await supabase
     .from("assets")
-    .select(
-      "id, file_name, file_path, version, spec_status, spec_notes, partner_note, mime_type, size_bytes, width, height, created_at, partners(name), obligations!assets_obligation_id_fkey(title, placement)"
-    )
+    .select(`${ASSET_COLUMNS}, partners(id, name)`)
     .eq("organisation_id", workspace.organisation!.id)
     .order("created_at", { ascending: false })
   if (error) throw new Error(error.message)
 
-  const assets = (data ?? []) as unknown as AssetRow[]
-
-  // Short-lived private links so the club can open each uploaded file
-  const paths = assets.map((a) => a.file_path).filter((p): p is string => Boolean(p))
-  const { data: signed } = paths.length
-    ? await supabase.storage.from("assets").createSignedUrls(paths, 60 * 60)
-    : { data: [] }
-  const urlFor = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]))
-
+  const all = (data ?? []) as unknown as (AssetRecord & { partners: { id: string; name: string } | null })[]
   const counts = {
-    passed: assets.filter((a) => a.spec_status === "passed").length,
-    failed: assets.filter((a) => a.spec_status === "failed").length,
+    live: all.filter((a) => a.lifecycle !== "archived").length,
+    archived: all.filter((a) => a.lifecycle === "archived").length,
+    issues: all.filter((a) => a.lifecycle !== "archived" && a.spec_status === "failed").length,
+    partners: new Set(all.filter((a) => a.lifecycle === "live").map((a) => a.partner_id)).size,
+  }
+
+  let list = all.filter((a) =>
+    view === "archived" ? a.lifecycle === "archived" : view === "issues" ? a.lifecycle !== "archived" && a.spec_status === "failed" : a.lifecycle !== "archived"
+  )
+  if (kind) list = list.filter((a) => a.kind === kind)
+  const assets = await withUrls(list)
+  const partnerOf = new Map(list.map((a) => [a.id, a.partners]))
+
+  const href = (next: { view?: string; kind?: string | null }) => {
+    const params = new URLSearchParams()
+    const v = next.view ?? view
+    const k = next.kind === undefined ? kind : next.kind
+    if (v !== "live") params.set("view", v)
+    if (k) params.set("kind", k)
+    const qs = params.toString()
+    return qs ? `/assets?${qs}` : "/assets"
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Assets</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Artwork received from partners, newest first. {counts.passed} meet the spec · {counts.failed} need fixing.
-        </p>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Asset library"
+        description="Every partner asset in one place. Live assets are what's in use now; replaced versions are archived, never deleted."
+      />
+
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Stat label="Live & scheduled" value={counts.live} detail={`across ${counts.partners} partners`} />
+        <Stat label="In the archive" value={counts.archived} detail="restorable at any time" />
+        <Stat label="Needs fixing" value={counts.issues} detail="failed the artwork spec" />
+        <Stat label="Total files" value={all.length} />
       </div>
 
-      <Card className="border shadow-none ring-0">
-        <CardHeader>
-          <CardTitle>All assets</CardTitle>
-          <CardDescription>{assets.length} files</CardDescription>
-        </CardHeader>
-        <CardContent className="px-0">
-          <ul className="divide-y border-t">
-            {assets.map((a) => {
-              const url = a.file_path ? urlFor.get(a.file_path) : undefined
-              const isImage = a.mime_type?.startsWith("image/")
-              return (
-                <li key={a.id} className="flex gap-4 px-4 py-3">
-                  <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted text-[10px] font-medium text-muted-foreground">
-                    {url && isImage ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={url} alt="" className="size-full object-cover" />
-                    ) : (
-                      friendlyType(a.mime_type).slice(0, 4)
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {url ? (
-                        <a href={url} target="_blank" rel="noreferrer" className="truncate text-sm font-medium hover:underline">
-                          {a.file_name}
-                        </a>
-                      ) : (
-                        <span className="truncate text-sm font-medium">{a.file_name}</span>
-                      )}
-                      <span className="text-xs text-muted-foreground">v{a.version}</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {a.partners?.name ?? "Unknown partner"}
-                      {a.obligations ? ` · ${a.obligations.title} (${specFor(a.obligations.placement).label})` : ""}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {a.file_path
-                        ? `${friendlyType(a.mime_type)} · ${formatBytes(a.size_bytes)}${a.width && a.height ? ` · ${a.width} × ${a.height}` : ""} · received ${dateFmt(a.created_at)}`
-                        : "Demo record (no file)"}
-                    </p>
-                    {a.partner_note && <p className="mt-1 text-xs">Partner note: {a.partner_note}</p>}
-                    {a.spec_status === "failed" && a.spec_notes && (
-                      <p className="mt-1 text-xs text-amber-900">{a.spec_notes}</p>
-                    )}
-                  </div>
-                  <div className="shrink-0">
-                    {a.spec_status === "passed" ? (
-                      <Badge variant="outline" className="gap-1 border-emerald-200 bg-emerald-50 text-emerald-800">
-                        <CheckCircle2 /> Meets spec
-                      </Badge>
-                    ) : a.spec_status === "failed" ? (
-                      <Badge variant="outline" className="gap-1 border-amber-200 bg-amber-50 text-amber-900">
-                        <CircleAlert /> Needs fixing
-                      </Badge>
-                    ) : (
-                      <Badge variant="secondary" className="gap-1">
-                        <Clock /> Not checked
-                      </Badge>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        </CardContent>
-      </Card>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-1 rounded-lg bg-muted p-1">
+          {VIEWS.map((v) => (
+            <Link
+              key={v.key}
+              href={href({ view: v.key })}
+              className={cn(
+                "rounded-md px-3 py-1 text-sm",
+                v.key === view ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {v.label} <span className="tabular-nums text-muted-foreground">{counts[v.key]}</span>
+            </Link>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <Link href={href({ kind: null })} className={cn("rounded-full border px-2.5 py-0.5 text-xs", !kind && "bg-foreground text-background")}>
+            All types
+          </Link>
+          {Object.entries(KIND_LABELS).map(([k, label]) => (
+            <Link
+              key={k}
+              href={href({ kind: k })}
+              className={cn("rounded-full border px-2.5 py-0.5 text-xs", kind === k && "bg-foreground text-background")}
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-xl border bg-card">
+        {assets.length === 0 && <Empty>Nothing here.</Empty>}
+        <ul className="divide-y">
+          {assets.map((a) => {
+            const partner = partnerOf.get(a.id)
+            return (
+              <AssetRow key={a.id} asset={a} partnerName={partner?.name}>
+                {partner && (
+                  <Link href={`/partners/${partner.id}`} className="text-xs text-muted-foreground hover:underline">
+                    Partner →
+                  </Link>
+                )}
+                <form action={a.lifecycle === "archived" ? restoreAsset : archiveAsset}>
+                  <input type="hidden" name="assetId" value={a.id} />
+                  <Button variant={a.lifecycle === "archived" ? "outline" : "ghost"} size="sm">
+                    {a.lifecycle === "archived" ? "Make live again" : "Archive"}
+                  </Button>
+                </form>
+              </AssetRow>
+            )
+          })}
+        </ul>
+      </div>
     </div>
   )
 }
