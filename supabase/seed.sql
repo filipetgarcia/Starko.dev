@@ -150,7 +150,7 @@ begin
   insert into public.allocation_requests (organisation_id, allocation_id, partner_id, fixture_id, quantity, status, requested_by, created_at)
     select org, alloc, harbour, f, 8, 'confirmed', 'partner', now() - interval '20 days' from unnest(past_fix[1:6]) f;
   insert into public.allocation_requests (organisation_id, allocation_id, partner_id, fixture_id, quantity, status, note, requested_by)
-    values (org, alloc, harbour, next_fix, 10, 'requested', 'Client entertainment for our Bristol branch', 'partner');
+    values (org, alloc, harbour, next_fix, 10, 'requested', 'Client entertainment for our city-centre branch', 'partner');
   insert into public.allocations (organisation_id, partner_id, kind, label, total) values (org, harbour, 'hospitality', 'Executive box (12 seats)', 10) returning id into alloc;
   insert into public.allocation_requests (organisation_id, allocation_id, partner_id, fixture_id, quantity, status, requested_by)
     select org, alloc, harbour, f, 1, 'confirmed', 'partner' from unnest(past_fix[2:5]) f;
