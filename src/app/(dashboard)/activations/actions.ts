@@ -5,10 +5,10 @@ import { redirect } from "next/navigation"
 
 import { addDays } from "@/lib/format"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { getWorkspace } from "@/lib/workspace"
+import { getActionWorkspace } from "@/lib/workspace"
 
 async function context() {
-  const workspace = await getWorkspace()
+  const workspace = await getActionWorkspace()
   const org = workspace.organisation?.id
   if (!org) throw new Error("No workspace")
   return { org, user: workspace.displayName }

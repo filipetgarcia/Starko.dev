@@ -6,10 +6,10 @@ import { redirect } from "next/navigation"
 import { analyseEmail, type InboxContext } from "@/lib/ai"
 import { getAllocations } from "@/lib/partners"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { getWorkspace } from "@/lib/workspace"
+import { getActionWorkspace } from "@/lib/workspace"
 
 async function context() {
-  const workspace = await getWorkspace()
+  const workspace = await getActionWorkspace()
   const org = workspace.organisation
   if (!org) throw new Error("No workspace")
   return { org, user: workspace.displayName }
@@ -61,7 +61,7 @@ export async function processAll() {
 
 async function runAnalysis(orgId: string, orgName: string, messageId: string) {
   const supabase = createAdminClient()
-  const workspace = await getWorkspace()
+  const workspace = await getActionWorkspace()
   const { data: message } = await supabase
     .from("inbox_messages")
     .select("id, from_name, from_email, subject, body")

@@ -41,7 +41,7 @@ export default async function OverviewPage() {
   const stats: { label: string; icon: LucideIcon; value: number; detail: string }[] = [
     { label: "Obligations due this week", icon: ListChecks, ...s.obligationsDueThisWeek },
     { label: "Assets missing", icon: ImageOff, ...s.assetsMissing },
-    { label: "Upload links awaiting partners", icon: Link2, ...s.uploadLinksAwaiting },
+    { label: "Partner hubs awaiting artwork", icon: Link2, ...s.uploadLinksAwaiting },
     { label: "Proof collected", icon: FileCheck2, ...s.proofCollected },
   ]
 

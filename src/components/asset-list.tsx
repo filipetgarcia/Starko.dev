@@ -111,7 +111,13 @@ export function AssetRow({
             <ExternalLink className="size-3" /> Open in {PROVIDER_LABELS[(asset.external_provider ?? "other") as Provider]}
           </a>
         )}
-        {asset.channel && <SpecBadge status={asset.spec_status} />}
+        {asset.source === "link" && asset.spec_status === "pending" ? (
+          <Badge variant="secondary" className="gap-1">
+            <Clock /> Check by hand
+          </Badge>
+        ) : (
+          asset.channel && <SpecBadge status={asset.spec_status} />
+        )}
         {children}
       </div>
     </li>

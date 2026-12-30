@@ -8,10 +8,10 @@ import { recordAsset, recordLinkAsset, setLifecycle } from "@/lib/assets"
 import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
 import { safeFileName, signedUploadUrl } from "@/lib/storage"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { getWorkspace } from "@/lib/workspace"
+import { getActionWorkspace } from "@/lib/workspace"
 
 async function orgId() {
-  const workspace = await getWorkspace()
+  const workspace = await getActionWorkspace()
   const id = workspace.organisation?.id
   if (!id) throw new Error("No workspace")
   return id

@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache"
 
 import { createAdminClient } from "@/lib/supabase/admin"
-import { getWorkspace } from "@/lib/workspace"
+import { getActionWorkspace } from "@/lib/workspace"
 
 export async function createUploadLink(formData: FormData) {
   const partnerId = String(formData.get("partnerId") ?? "")
   if (!partnerId) return
 
-  const workspace = await getWorkspace()
+  const workspace = await getActionWorkspace()
   const orgId = workspace.organisation?.id
   if (!orgId) return
 
@@ -38,7 +38,7 @@ export async function createUploadLink(formData: FormData) {
 
 export async function revokeUploadLink(formData: FormData) {
   const linkId = String(formData.get("linkId") ?? "")
-  const workspace = await getWorkspace()
+  const workspace = await getActionWorkspace()
   const orgId = workspace.organisation?.id
   if (!linkId || !orgId) return
 

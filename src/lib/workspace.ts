@@ -14,9 +14,7 @@ export type Workspace = {
 const DEMO_SLUG = process.env.DEMO_ORG_SLUG ?? "riverside-fc"
 const DEMO_USER = { displayName: "Sam Okafor", email: "sam@riversidefc.example", initials: "SO" }
 
-export const getWorkspace = cache(async (): Promise<Workspace> => {
-  await connection() // always read fresh data at request time
-
+async function loadWorkspace(): Promise<Workspace> {
   const supabase = createAdminClient()
   const { data: organisation, error } = await supabase
     .from("organisations")
@@ -27,4 +25,14 @@ export const getWorkspace = cache(async (): Promise<Workspace> => {
   if (error) throw new Error(error.message)
 
   return { ...DEMO_USER, organisation }
+}
+
+// For pages: connection() marks the page as dynamic so it always reads fresh data.
+export const getWorkspace = cache(async (): Promise<Workspace> => {
+  await connection()
+  return loadWorkspace()
 })
+
+// For server actions. connection() is for rendering only: inside an action it never resolves,
+// which silently stalled every club-side button. Actions always run per request anyway.
+export const getActionWorkspace = cache(loadWorkspace)

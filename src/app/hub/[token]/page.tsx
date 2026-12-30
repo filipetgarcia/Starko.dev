@@ -92,7 +92,11 @@ async function HubContent({ params }: { params: PageProps<"/hub/[token]">["param
 
       <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label="Your to-dos" value={openSteps.length + artworkNeeded.length} detail={openSteps.length ? `Next due ${relativeDue(openSteps[0].due_date)}` : "All caught up"} />
+          <Stat
+            label="Things to do"
+            value={openSteps.length + artworkNeeded.length}
+            detail={openSteps.length + artworkNeeded.length ? `${plural(openSteps.length, "step")} · ${artworkNeeded.length} artwork` : "All caught up"}
+          />
           <Stat label="Artwork needed" value={artworkNeeded.length} detail={artworkNeeded[0] ? `Next due ${fmtDay(artworkNeeded[0].due_date)}` : "Nothing outstanding"} />
           <Stat
             label="Tickets left this season"
