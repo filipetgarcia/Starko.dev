@@ -71,7 +71,7 @@ export async function syncContract(org: string, contractId: string): Promise<Syn
   const result: SyncResult = { created: 0, updated: 0, removed: 0, allocations: 0 }
   const { data: contract } = await supabase
     .from("contracts")
-    .select("id, partner_id, starts_on, ends_on, status")
+    .select("id, partner_id, starts_on, ends_on, status, track_from")
     .eq("id", contractId)
     .eq("organisation_id", org)
     .maybeSingle()
@@ -82,12 +82,14 @@ export async function syncContract(org: string, contractId: string): Promise<Syn
   // Drafts generate nothing yet; ended contracts keep what they have.
   if (contract.status !== "active" || !rights.length) return result
 
+  // Nothing is created for dates before the contract started being tracked in Starko.
+  const from = contract.track_from && contract.track_from > contract.starts_on ? contract.track_from : contract.starts_on
   const [{ data: fixtures }, { data: existingData }, { data: allocs }] = await Promise.all([
     supabase
       .from("fixtures")
       .select("id, kickoff, is_home, competition")
       .eq("organisation_id", org)
-      .gte("kickoff", `${contract.starts_on}T00:00:00Z`)
+      .gte("kickoff", `${from}T00:00:00Z`)
       .lte("kickoff", `${contract.ends_on}T23:59:59Z`),
     supabase
       .from("obligations")
@@ -138,12 +140,12 @@ export async function syncContract(org: string, contractId: string): Promise<Syn
         desired.push({ key: `f:${f.id}`, fixture_id: f.id, due_date: f.day, count: right.quantity })
       }
     } else if (right.cadence === "per_month") {
-      for (const due of monthEnds(contract.starts_on, contract.ends_on)) desired.push({ key: `d:${due}`, fixture_id: null, due_date: due, count: right.quantity })
+      for (const due of monthEnds(from, contract.ends_on)) desired.push({ key: `d:${due}`, fixture_id: null, due_date: due, count: right.quantity })
     } else if (right.cadence === "per_season") {
       desired.push({ key: `d:${contract.ends_on}`, fixture_id: null, due_date: contract.ends_on, count: right.quantity })
     } else {
-      const due = right.due_date ?? contract.starts_on
-      desired.push({ key: `d:${due}`, fixture_id: null, due_date: due, count: right.quantity })
+      const due = right.due_date ?? from
+      if (due >= from) desired.push({ key: `d:${due}`, fixture_id: null, due_date: due, count: right.quantity })
     }
 
     const mine = existing.filter((o) => o.contract_right_id === right.id)

@@ -62,6 +62,7 @@ function readContract(fd: FormData) {
       annual_value: value,
       status: STATUSES.has(status) ? status : "active",
       notes: optStr(fd, "notes", 2000),
+      track_from: isoDate(fd, "track_from"),
     },
   }
 }

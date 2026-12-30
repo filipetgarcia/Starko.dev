@@ -102,7 +102,7 @@ export default async function ContractsPage() {
       <Section title="Add a contract" description="Then add the rights it includes: LED, screens, social posts, tickets and so on.">
         {partners?.length ? (
           <ActionForm action={createContract} submitLabel="Add contract">
-            <ContractFields partners={partners} />
+            <ContractFields partners={partners} today={today} />
           </ActionForm>
         ) : (
           <p className="text-sm text-muted-foreground">Add a partner first.</p>

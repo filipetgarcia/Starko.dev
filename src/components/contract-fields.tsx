@@ -9,9 +9,18 @@ export type ContractValues = {
   annual_value: number | null
   status: string
   notes: string | null
+  track_from: string | null
 }
 
-export function ContractFields({ c, partners }: { c?: ContractValues; partners?: { id: string; name: string }[] }) {
+export function ContractFields({
+  c,
+  partners,
+  today,
+}: {
+  c?: ContractValues
+  partners?: { id: string; name: string }[]
+  today: string
+}) {
   return (
     <>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -51,6 +60,12 @@ export function ContractFields({ c, partners }: { c?: ContractValues; partners?:
           </select>
         </Field>
       </div>
+      <Field
+        label="Create deliverables from"
+        hint="Matches before this date aren't added, so a contract set up mid-season doesn't fill up with overdue items. Set it to the start date to include them."
+      >
+        <input name="track_from" type="date" defaultValue={c?.track_from ?? today} className={inputClass} />
+      </Field>
       <Field label="Notes">
         <textarea name="notes" rows={2} defaultValue={c?.notes ?? ""} className={textareaClass} />
       </Field>

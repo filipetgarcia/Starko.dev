@@ -78,3 +78,6 @@ begin
                       using (public.can_edit(organisation_id))', t);
   end loop;
 end $$;
+
+-- Deliverables are only created from this date, so a contract set up mid-season doesn't backfill played matches as overdue.
+alter table public.contracts add column if not exists track_from date;

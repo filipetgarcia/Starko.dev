@@ -27,7 +27,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
   const supabase = createAdminClient()
   const { data: contract } = await supabase
     .from("contracts")
-    .select("id, title, starts_on, ends_on, annual_value, status, notes, partner_id, partners(name)")
+    .select("id, title, starts_on, ends_on, annual_value, status, notes, track_from, partner_id, partners(name)")
     .eq("id", id)
     .eq("organisation_id", org)
     .maybeSingle()
@@ -77,7 +77,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
       <PageHeader
         eyebrow={<Link href={`/partners/${contract.partner_id}`} className="hover:underline">{partnerName}</Link>}
         title={contract.title}
-        description={`${longDate(contract.starts_on)} to ${longDate(contract.ends_on)}${contract.annual_value !== null ? ` · ${money(Number(contract.annual_value))} a year` : ""}`}
+        description={`${longDate(contract.starts_on)} to ${longDate(contract.ends_on)}${contract.track_from && contract.track_from > contract.starts_on ? ` · tracked from ${longDate(contract.track_from)}` : ""}${contract.annual_value !== null ? ` · ${money(Number(contract.annual_value))} a year` : ""}`}
         actions={
           <>
             <Badge variant={contract.status === "active" ? "secondary" : "outline"}>
@@ -173,7 +173,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-muted-foreground hover:text-foreground">Edit contract details</summary>
         <div className="flex flex-col gap-6 border-t px-4 py-4">
           <ActionForm action={updateContract.bind(null, id)}>
-            <ContractFields c={contract} />
+            <ContractFields c={contract} today={today} />
           </ActionForm>
           <div className="border-t pt-4">
             <p className="text-sm font-medium">Delete this contract</p>
