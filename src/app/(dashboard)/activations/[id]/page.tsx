@@ -59,7 +59,7 @@ export default async function ActivationPage({ params }: PageProps<"/activations
         actions={
           <form action={setActivationStatus} className="flex items-center gap-2">
             <input type="hidden" name="activationId" value={activation.id} />
-            <select name="status" defaultValue={activation.status} className={selectClass}>
+            <select key={activation.status} name="status" defaultValue={activation.status} className={selectClass}>
               <option value="planned">Planned</option>
               <option value="in_progress">In progress</option>
               <option value="done">Done</option>

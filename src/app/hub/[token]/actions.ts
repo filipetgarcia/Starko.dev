@@ -100,7 +100,7 @@ export async function completePartnerStep(token: string, formData: FormData) {
   const supabase = createAdminClient()
   const { data: step } = await supabase
     .from("activation_steps")
-    .select("id, activations!inner(partner_id)")
+    .select("id, activations!inner(id, partner_id)")
     .eq("id", stepId)
     .eq("organisation_id", ctx.organisation.id)
     .eq("owner", "partner")
@@ -111,6 +111,14 @@ export async function completePartnerStep(token: string, formData: FormData) {
     .from("activation_steps")
     .update(undo ? { done_at: null, done_by: null } : { done_at: new Date().toISOString(), done_by: ctx.partner.name })
     .eq("id", stepId)
+  // Keep the plan's status in step with its checklist
+  const activationId = (step.activations as unknown as { id?: string } | null)?.id
+  if (activationId) {
+    const { data: steps } = await supabase.from("activation_steps").select("done_at").eq("activation_id", activationId)
+    const done = (steps ?? []).filter((s) => s.done_at).length
+    const status = steps?.length && done === steps.length ? "done" : done > 0 ? "in_progress" : "planned"
+    await supabase.from("activations").update({ status }).eq("id", activationId).neq("status", "cancelled")
+  }
   refresh(token, ctx.partner.id)
 }
 

@@ -132,7 +132,10 @@ function ruleBased(
     ctx.partners.find((p) => text.includes(p.name.toLowerCase().split(" ")[0])) ??
     null
   const league = /\b(efl|league|premiership|compliance|matchday pack)\b/.test(text) && !partner
-  const fixture = ctx.fixtures.find((f) => text.includes(f.opponent.toLowerCase().split(" ")[0])) ?? ctx.fixtures[0]
+  // Only name a match the email actually mentions; for league packs, the next home match.
+  const mentioned = ctx.fixtures.find((f) => text.includes(f.opponent.toLowerCase().split(" ")[0])) ?? null
+
+  const fixture = mentioned ?? (league ? (ctx.fixtures[0] ?? null) : null)
   const firstName = email.from_name?.split(" ")[0] ?? "there"
   const me = ctx.userName.split(" ")[0]
   const actions: SuggestedAction[] = []
