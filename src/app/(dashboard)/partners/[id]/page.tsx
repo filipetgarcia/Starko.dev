@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { fmtDate, fmtDay, plural, relativeDue } from "@/lib/format"
 import { KIND_LABELS, getPartnerDetail } from "@/lib/partners"
+import { createAdminClient } from "@/lib/supabase/admin"
 import { ALL_ACCEPTED } from "@/lib/specs"
 import { getWorkspace } from "@/lib/workspace"
 import {
@@ -37,6 +38,12 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
   const workspace = await getWorkspace()
   const detail = await getPartnerDetail(workspace.organisation!.id, id)
   if (!detail) notFound()
+  const { data: contracts } = await createAdminClient()
+    .from("contracts")
+    .select("id, title, starts_on, ends_on, status, contract_rights(id)")
+    .eq("organisation_id", workspace.organisation!.id)
+    .eq("partner_id", id)
+    .order("ends_on", { ascending: false })
 
   const { partner, assets, allocations, requests, obligations, proof, activations, hubToken } = detail
   const live = assets.filter((a) => a.lifecycle !== "archived")
@@ -325,6 +332,40 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
           </ul>
         </Section>
       </div>
+
+      <Section
+        title="Contracts"
+        description="Rights entered here create this partner's deliverables and allocations automatically."
+        actions={
+          <Link href="/contracts" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Add a contract
+          </Link>
+        }
+        flush
+      >
+        {contracts?.length ? (
+          <ul className="divide-y">
+            {contracts.map((c) => (
+              <li key={c.id}>
+                <Link href={`/contracts/${c.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-muted/50">
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{c.title}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {fmtDate(c.starts_on)} {c.starts_on.slice(0, 4)} to {fmtDate(c.ends_on)} {c.ends_on.slice(0, 4)} ·{" "}
+                      {(c.contract_rights as unknown[]).length} rights
+                    </span>
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {c.status === "active" ? "Active" : c.status === "draft" ? "Draft" : "Ended"}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>No contract yet. Deliverables for this partner are entered by hand.</Empty>
+        )}
+      </Section>
 
       <Section title="Proof of delivery" description="What the partner has seen, and whether they've signed it off." flush>
         {proof.length === 0 && <Empty>No proof yet.</Empty>}

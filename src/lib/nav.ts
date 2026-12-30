@@ -5,6 +5,8 @@ import {
   CalendarDays,
   ClipboardCheck,
   FileCheck2,
+  FileSignature,
+  Boxes,
   FileSpreadsheet,
   BarChart3,
   Bell,
@@ -32,6 +34,13 @@ export const navGroups: NavGroup[] = [
       { title: "Activations", href: "/activations", icon: Rocket },
       { title: "Obligations", href: "/obligations", icon: ListChecks },
       { title: "Fixtures", href: "/fixtures", icon: CalendarDays },
+    ],
+  },
+  {
+    label: "Commercial",
+    items: [
+      { title: "Contracts", href: "/contracts", icon: FileSignature },
+      { title: "Inventory", href: "/inventory", icon: Boxes },
     ],
   },
   {

@@ -15,6 +15,7 @@ import {
   parseTime,
   parseVenue,
 } from "@/lib/import-values"
+import { syncOrgContracts } from "@/lib/contracts"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getActionWorkspace } from "@/lib/workspace"
 
@@ -268,13 +269,15 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
     rows_skipped: rows.length - ready,
     created_by: w.displayName,
   })
-  for (const p of ["/partners", "/fixtures", "/obligations", "/overview", "/import"]) revalidatePath(p)
+  // New matches pick up their contract deliverables straight away.
+  const sync = input.kind === "fixtures" ? await syncOrgContracts(org) : null
+  for (const p of ["/partners", "/fixtures", "/obligations", "/overview", "/import", "/contracts", "/inventory"]) revalidatePath(p)
 
   const added = inserts.length ? `${inserts.length} added` : ""
   const changed = updates.length ? `${updates.length} updated` : ""
   return {
     ...result,
     imported: ready,
-    message: `Imported: ${[added, changed].filter(Boolean).join(", ")}${toCreate.size ? `, plus ${toCreate.size} new ${toCreate.size === 1 ? "partner" : "partners"}` : ""}.`,
+    message: `Imported: ${[added, changed].filter(Boolean).join(", ")}${toCreate.size ? `, plus ${toCreate.size} new ${toCreate.size === 1 ? "partner" : "partners"}` : ""}.${sync?.created ? ` ${sync.created} deliverables created from contracts.` : ""}`,
   }
 }
