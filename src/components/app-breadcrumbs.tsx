@@ -15,7 +15,9 @@ import { allNavItems } from "@/lib/nav"
 export function AppBreadcrumbs({ workspaceName }: { workspaceName: string }) {
   const pathname = usePathname()
   // Detail pages (e.g. /partners/123) sit under their section
-  const page = allNavItems.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+  const page =
+    allNavItems.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ??
+    (pathname.startsWith("/account") ? { group: "Settings", title: "Account and security" } : undefined)
 
   return (
     <Breadcrumb>

@@ -263,7 +263,7 @@ export function ImportWizard({ initialKind = "partners" }: { initialKind?: Impor
           <div className="p-4">
             <h2 className="text-sm font-semibold">3. Check the columns</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              We&apos;ve matched what we could. Change any that are wrong, and set columns you don&apos;t need to &quot;Ignore&quot;.
+              We&apos;ve matched what we could. Change any that are wrong, and set columns you don&apos;t need to &quot;Ignore&quot;.{" "}
               {body.length} rows found.
             </p>
             {missing.length > 0 && (
@@ -389,6 +389,7 @@ export function ImportWizard({ initialKind = "partners" }: { initialKind?: Impor
                   onClick={() => {
                     setSheets([])
                     setFileName("")
+                    setPasted("")
                     setResult(null)
                   }}
                 >

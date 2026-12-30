@@ -275,6 +275,6 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
   return {
     ...result,
     imported: ready,
-    message: `Imported: ${[added, changed].filter(Boolean).join(", ")}${toCreate.size ? `, plus ${toCreate.size} new partners` : ""}.`,
+    message: `Imported: ${[added, changed].filter(Boolean).join(", ")}${toCreate.size ? `, plus ${toCreate.size} new ${toCreate.size === 1 ? "partner" : "partners"}` : ""}.`,
   }
 }
