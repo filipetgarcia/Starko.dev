@@ -4,6 +4,9 @@ import { PrintButton } from "@/components/print-button"
 import { fmtDate, fmtDateTime, fmtDay } from "@/lib/format"
 import { PERIOD_OPTIONS, type PartnerReport } from "@/lib/reports"
 
+const fmtLong = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+
 const PLACEMENT: Record<string, string> = {
   led: "LED boards",
   in_bowl: "In-bowl screen",
@@ -85,14 +88,22 @@ export function PartnerReportView({ report, basePath }: { report: NonNullable<Pa
         </p>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">Partnership delivery report</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {report.period.label}: {fmtDate(report.period.from)} to {fmtDate(report.period.to)}
+          {report.period.label}: {fmtLong(report.period.from)} to {fmtLong(report.period.to)}
           {report.partner.tier && ` · ${report.partner.tier}`}
           {report.partner.contract_end && ` · contract to ${fmtDate(report.partner.contract_end)}`}
         </p>
       </header>
 
       <section className="grid grid-cols-2 gap-6 border-b py-6 sm:grid-cols-4">
-        <Figure label="Delivered" value={`${t.delivered} of ${t.deliverables}`} detail={t.upcoming ? `${t.upcoming} still to come` : "Nothing left to deliver"} />
+        <Figure
+          label="Delivered"
+          value={`${t.delivered} of ${t.deliverables}`}
+          detail={
+            t.deliverables === t.delivered
+              ? "Everything delivered"
+              : [t.overdue && `${t.overdue} overdue`, t.upcoming && `${t.upcoming} still to come`].filter(Boolean).join(", ")
+          }
+        />
         <Figure
           label="On time so far"
           value={t.deliveredOnDue === null ? "–" : `${t.deliveredOnDue}%`}

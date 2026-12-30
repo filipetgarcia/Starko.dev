@@ -49,6 +49,7 @@ export function ImportWizard({ initialKind = "partners" }: { initialKind?: Impor
   const [result, setResult] = useState<(ImportResult & { committed: boolean }) | null>(null)
   const [pending, start] = useTransition()
   const [reading, setReading] = useState(false)
+  const [pasted, setPasted] = useState("")
 
   const spec = IMPORT_SPECS[kind]
   const sheet = sheets[sheetIndex]
@@ -107,6 +108,17 @@ export function ImportWizard({ initialKind = "partners" }: { initialKind?: Impor
     } finally {
       setReading(false)
     }
+  }
+
+  function onPaste() {
+    setReadError("")
+    const rows = parseCsv(pasted.trim())
+    if (rows.length < 2) return setReadError("Paste the headings row and at least one row under it.")
+    const parsed = [{ name: "Pasted cells", rows }]
+    setFileName("Pasted from a spreadsheet")
+    setSheets(parsed)
+    setSheetIndex(0)
+    remap(parsed, 0, kind)
   }
 
   function payload(commit: boolean) {
@@ -207,6 +219,22 @@ export function ImportWizard({ initialKind = "partners" }: { initialKind?: Impor
             onChange={(e) => void onFile(e.target.files?.[0])}
           />
         </label>
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-muted-foreground">Or paste cells straight from Excel</summary>
+          <div className="mt-2 flex flex-col items-start gap-2">
+            <textarea
+              value={pasted}
+              onChange={(e) => setPasted(e.target.value)}
+              rows={6}
+              aria-label="Pasted cells"
+              placeholder="Select the cells in Excel, including the headings row, copy, and paste them here."
+              className="w-full rounded-lg border bg-background p-2 font-mono text-xs"
+            />
+            <Button type="button" size="sm" variant="outline" disabled={!pasted.trim()} onClick={onPaste}>
+              Use these cells
+            </Button>
+          </div>
+        </details>
         {readError && <p className="mt-2 text-sm text-destructive">{readError}</p>}
         {sheets.length > 1 && (
           <label className="mt-3 flex items-center gap-2 text-sm">

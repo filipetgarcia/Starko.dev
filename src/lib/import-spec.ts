@@ -142,7 +142,10 @@ export function parseCsv(text: string): string[][] {
   let cell = ""
   let quoted = false
   const src = text.replace(/^\uFEFF/, "")
-  const delimiter = (src.split("\n")[0].match(/;/g)?.length ?? 0) > (src.split("\n")[0].match(/,/g)?.length ?? 0) ? ";" : ","
+  const first = src.split("\n")[0]
+  const count = (ch: string) => first.split(ch).length - 1
+  // Cells copied from Excel are separated by tabs; European CSVs often use semicolons.
+  const delimiter = count("\t") ? "\t" : count(";") > count(",") ? ";" : ","
   for (let i = 0; i < src.length; i++) {
     const c = src[i]
     if (quoted) {

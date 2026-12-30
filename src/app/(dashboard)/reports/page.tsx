@@ -3,12 +3,15 @@ import Link from "next/link"
 import { ChevronRight } from "lucide-react"
 
 import { Empty, PageHeader, Section } from "@/components/page-header"
-import { fmtDate, todayIso } from "@/lib/format"
+import { todayIso } from "@/lib/format"
 import { PERIOD_OPTIONS, readPeriod } from "@/lib/reports"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 
 export const metadata: Metadata = { title: "Reports" }
+
+const fmtLong = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
 
 export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
   const workspace = await getWorkspace()
@@ -60,7 +63,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
           </Link>
         ))}
         <span className="px-2.5 py-1 text-muted-foreground">
-          {fmtDate(period.from)} to {fmtDate(period.to)} · {all.delivered} of {all.total} delivered
+          {fmtLong(period.from)} to {fmtLong(period.to)} · {all.delivered} of {all.total} delivered
           {all.overdue ? ` · ${all.overdue} overdue` : ""}
         </span>
       </nav>
@@ -78,7 +81,15 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{p.name}</p>
-                      <p className="truncate text-xs text-muted-foreground">{p.tier}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {p.tier}
+                        {s && (
+                          <span className="sm:hidden">
+                            {" "}
+                            · {s.delivered}/{s.total} delivered{s.overdue ? ` · ${s.overdue} overdue` : ""}
+                          </span>
+                        )}
+                      </p>
                     </div>
                     {s ? (
                       <div className="hidden gap-6 text-right text-xs text-muted-foreground sm:flex">
