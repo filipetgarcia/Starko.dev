@@ -56,7 +56,8 @@ function ItemRow({ item }: { item: SheetItem }) {
           <span className="ml-1 text-[11px] text-muted-foreground">· {item.obligation.status === "delivered" ? "delivered" : "deliverable"}</span>
         )}
       </div>
-      <details className="relative">
+      {/* Keyed on state so the menu closes once a choice is made */}
+      <details key={item.state} className="relative">
         <summary className="flex size-6 cursor-pointer list-none items-center justify-center rounded text-muted-foreground hover:bg-muted" aria-label={`Options for ${item.title}`}>
           <MoreHorizontal className="size-4" />
         </summary>
@@ -243,7 +244,8 @@ export default async function MatchPage({ params }: PageProps<"/fixtures/[id]">)
                     <div className="flex items-baseline justify-between gap-2">
                       <h3 className="text-sm font-semibold uppercase tracking-wide">{screen.name}</h3>
                       <span className="text-xs text-muted-foreground">
-                        {mine.length} lines{list.unchecked ? ` · ${list.unchecked} to check` : ""}
+                        {mine.length} {mine.length === 1 ? "line" : "lines"}
+                        {list.unchecked ? ` · ${list.unchecked} to check` : ""}
                       </span>
                     </div>
                     <ScreenColumn items={mine} sources={sources} />
@@ -282,7 +284,10 @@ export default async function MatchPage({ params }: PageProps<"/fixtures/[id]">)
                       <div className="flex flex-col gap-2 pt-2">
                         <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-3 text-xs">{list.text}</pre>
                         {list.unchecked > 0 && (
-                          <p className="text-xs text-amber-700">{list.unchecked} lines aren&apos;t checked yet. You may want to wait before sending.</p>
+                          <p className="text-xs text-amber-700">
+                            {list.unchecked === 1 ? "1 line isn't" : `${list.unchecked} lines aren't`} checked yet. You may want to wait before
+                            sending.
+                          </p>
                         )}
                         <div className="flex flex-wrap gap-2">
                           <CopyTextButton text={list.text} label="Copy list" />
