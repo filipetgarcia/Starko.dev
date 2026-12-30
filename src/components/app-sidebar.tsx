@@ -3,7 +3,9 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Check, ChevronsUpDown, Search } from "lucide-react"
+import { Check, ChevronsUpDown, LogOut, Search, UserRound } from "lucide-react"
+
+import { signOut } from "@/app/(auth)/actions"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
@@ -35,9 +37,11 @@ type AppSidebarProps = {
   userName: string
   userEmail: string
   initials: string
+  roleLabel: string
+  canSignOut: boolean
 }
 
-export function AppSidebar({ workspaceName, userName, userEmail, initials }: AppSidebarProps) {
+export function AppSidebar({ workspaceName, userName, userEmail, initials, roleLabel, canSignOut }: AppSidebarProps) {
   const pathname = usePathname()
   const [query, setQuery] = React.useState("")
 
@@ -130,7 +134,20 @@ export function AppSidebar({ workspaceName, userName, userEmail, initials }: App
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
-                  <DropdownMenuLabel>{userEmail}</DropdownMenuLabel>
+                  <DropdownMenuLabel>
+                    {userEmail}
+                    <span className="block font-normal">{roleLabel}</span>
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem render={<Link href="/account" />}>
+                    <UserRound className="size-4" />
+                    Account and security
+                  </DropdownMenuItem>
+                  {canSignOut && (
+                    <DropdownMenuItem onClick={() => void signOut()}>
+                      <LogOut className="size-4" />
+                      Sign out
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>

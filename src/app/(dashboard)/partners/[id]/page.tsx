@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, ExternalLink, Mail } from "lucide-react"
+import { ArrowLeft, ExternalLink, Mail, BarChart3 } from "lucide-react"
 
 import { AssetRow } from "@/components/asset-list"
 import { CopyLinkButton } from "@/components/copy-link-button"
@@ -72,7 +72,11 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
           </>
         }
         actions={
-          hubToken ? (
+          <>
+            <Link href={`/report/${partner.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <BarChart3 /> Report
+            </Link>
+          {hubToken ? (
             <>
               <CopyLinkButton path={`/hub/${hubToken}`} />
               <Link href={`/hub/${hubToken}`} target="_blank" className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -84,7 +88,8 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
               <input type="hidden" name="partnerId" value={partner.id} />
               <Button type="submit" size="sm">Create partner hub link</Button>
             </form>
-          )
+          )}
+          </>
         }
       />
 

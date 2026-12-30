@@ -5,7 +5,10 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { NoWorkspace } from "@/components/no-workspace"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { getWorkspace } from "@/lib/workspace"
+import { redirect } from "next/navigation"
+
+import { NoAccess } from "@/components/no-access"
+import { ROLE_LABELS, getWorkspace } from "@/lib/workspace"
 
 // Data is read per request, so the shell streams in behind a loading state.
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -31,7 +34,8 @@ function DashboardLoading() {
 async function DashboardShell({ children }: { children: React.ReactNode }) {
   const workspace = await getWorkspace()
 
-  if (!workspace.organisation) return <NoWorkspace />
+  if (!workspace.signedIn) redirect("/login")
+  if (!workspace.organisation) return workspace.authMode === "required" ? <NoAccess email={workspace.email} /> : <NoWorkspace />
 
   return (
     <SidebarProvider>
@@ -40,6 +44,8 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
         userName={workspace.displayName}
         userEmail={workspace.email}
         initials={workspace.initials}
+        roleLabel={workspace.authMode === "demo" ? "Demo mode: no login" : ROLE_LABELS[workspace.role]}
+        canSignOut={workspace.authMode === "required"}
       />
       <SidebarInset className="bg-background">
         <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">

@@ -86,6 +86,9 @@ async function HubContent({ params }: { params: PageProps<"/hub/[token]">["param
                 {label}
               </a>
             ))}
+            <a href={`/hub/${ctx.link.token}/report`} className="border-b-2 border-transparent pb-2 font-medium text-primary hover:border-primary">
+              Your report
+            </a>
           </nav>
         </div>
       </header>

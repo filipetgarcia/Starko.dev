@@ -19,6 +19,11 @@ export function email(fd: FormData, key: string) {
 export function ukDateTime(fd: FormData, key: string) {
   const v = str(fd, key, 16)
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return null
+  return ukLocalToIso(v)
+}
+
+// "2027-01-23T15:00" in UK local time (GMT or BST) → an ISO instant.
+export function ukLocalToIso(v: string) {
   // Work out the Europe/London offset for that moment (GMT or BST)
   const asUtc = new Date(`${v}:00Z`)
   const london = new Date(asUtc.toLocaleString("en-US", { timeZone: "Europe/London" }))

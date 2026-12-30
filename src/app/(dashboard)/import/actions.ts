@@ -1,0 +1,280 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+
+import { ukLocalToIso } from "@/lib/form-values"
+import { IMPORT_SPECS, MAX_IMPORT_ROWS, type ImportKind } from "@/lib/import-spec"
+import {
+  clean,
+  parseAllocationKind,
+  parseBool,
+  parseDate,
+  parseEmail,
+  parseInt0,
+  parsePlacement,
+  parseTime,
+  parseVenue,
+} from "@/lib/import-values"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { getActionWorkspace } from "@/lib/workspace"
+
+export type ImportInput = {
+  kind: ImportKind
+  fileName: string
+  rows: Record<string, string>[]
+  // Row numbers as they appear in the spreadsheet, for error messages.
+  rowNumbers: number[]
+  update: boolean
+  createPartners: boolean
+  commit: boolean
+}
+
+export type ImportResult = {
+  ok: boolean
+  message: string
+  total: number
+  ready: number
+  skipped: number
+  imported: number
+  newPartners: string[]
+  problems: { row: number; message: string }[]
+}
+
+type Admin = ReturnType<typeof createAdminClient>
+const key = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ")
+
+const londonDay = (iso: string) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(iso))
+
+async function partnerIndex(supabase: Admin, org: string) {
+  const { data } = await supabase.from("partners").select("id, name").eq("organisation_id", org)
+  return new Map((data ?? []).map((p) => [key(p.name), p.id as string]))
+}
+
+export async function runImport(input: ImportInput): Promise<ImportResult> {
+  const w = await getActionWorkspace()
+  const org = w.organisation!.id
+  const spec = IMPORT_SPECS[input.kind]
+  const base: ImportResult = { ok: false, message: "", total: 0, ready: 0, skipped: 0, imported: 0, newPartners: [], problems: [] }
+  if (!spec) return { ...base, message: "Choose what you're importing." }
+  if (!Array.isArray(input.rows) || !input.rows.length) return { ...base, message: "There are no rows to import." }
+  if (input.rows.length > MAX_IMPORT_ROWS) {
+    return { ...base, message: `That's ${input.rows.length} rows. Split it into files of ${MAX_IMPORT_ROWS} or fewer.` }
+  }
+
+  const supabase = createAdminClient()
+  const problems: ImportResult["problems"] = []
+  const rowNo = (i: number) => input.rowNumbers?.[i] ?? i + 2
+  const rows = input.rows.map((r) => {
+    const out: Record<string, string> = {}
+    for (const f of spec.fields) out[f.key] = clean(r?.[f.key], f.key === "notes" ? 1000 : 300)
+    return out
+  })
+  const seen = new Set<string>()
+  const skip = (i: number, message: string) => problems.push({ row: rowNo(i), message })
+
+  // Partners referenced by name; optionally created on the fly.
+  const partners = await partnerIndex(supabase, org)
+  const toCreate = new Map<string, string>()
+  const partnerFor = (i: number, name: string, required: boolean) => {
+    if (!name) {
+      if (required) skip(i, "No partner given.")
+      return required ? undefined : null
+    }
+    const id = partners.get(key(name))
+    if (id) return id
+    if (input.createPartners) {
+      toCreate.set(key(name), name)
+      return `new:${key(name)}`
+    }
+    skip(i, `No partner called "${name}". Tick "Add partners that don't exist yet", or import partners first.`)
+    return undefined
+  }
+
+  type Insert = Record<string, unknown>
+  const inserts: Insert[] = []
+  const updates: { id: string; values: Insert }[] = []
+
+  if (input.kind === "partners") {
+    rows.forEach((r, i) => {
+      if (!r.name) return skip(i, "No partner name.")
+      if (seen.has(key(r.name))) return skip(i, `"${r.name}" appears more than once in the file.`)
+      seen.add(key(r.name))
+      const em = parseEmail(r.contact_email)
+      if (em === false) return skip(i, `"${r.contact_email}" isn't an email address.`)
+      const end = r.contract_end ? parseDate(r.contract_end) : null
+      if (r.contract_end && !end) return skip(i, `"${r.contract_end}" isn't a date we can read. Try 31/05/2027.`)
+      const values: Insert = {
+        name: r.name.slice(0, 120),
+        tier: r.tier || null,
+        contact_name: r.contact_name || null,
+        contact_email: em,
+        contract_end: end,
+      }
+      const existing = partners.get(key(r.name))
+      if (existing) {
+        if (!input.update) return skip(i, `"${r.name}" is already in Starko. Tick "Update" to change its details.`)
+        // Only overwrite what the file actually fills in.
+        const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== ""))
+        updates.push({ id: existing, values: filled })
+      } else inserts.push(values)
+    })
+  }
+
+  if (input.kind === "fixtures") {
+    const { data: existing } = await supabase.from("fixtures").select("opponent, kickoff").eq("organisation_id", org)
+    const have = new Set((existing ?? []).map((f) => `${key(f.opponent)}|${londonDay(f.kickoff)}`))
+    rows.forEach((r, i) => {
+      if (!r.opponent) return skip(i, "No opponent.")
+      const day = parseDate(r.date)
+      if (!day) return skip(i, r.date ? `"${r.date}" isn't a date we can read. Try 23/01/2027.` : "No match date.")
+      const time = (r.time ? parseTime(r.time) : null) ?? parseTime(r.date) ?? (r.time ? null : "15:00")
+      if (!time) return skip(i, `"${r.time}" isn't a kick-off time we can read. Try 15:00.`)
+      const home = parseVenue(r.venue)
+      if (home === null) return skip(i, `"${r.venue}" should be H or A (home or away).`)
+      const k = `${key(r.opponent)}|${day}`
+      if (have.has(k) || seen.has(k)) return skip(i, `There's already a match against ${r.opponent} on that day.`)
+      seen.add(k)
+      inserts.push({
+        opponent: r.opponent.slice(0, 120),
+        competition: r.competition || null,
+        kickoff: ukLocalToIso(`${day}T${time}`),
+        is_home: home,
+      })
+    })
+  }
+
+  if (input.kind === "obligations") {
+    const [{ data: fixtures }, { data: existing }] = await Promise.all([
+      supabase.from("fixtures").select("id, opponent, kickoff").eq("organisation_id", org),
+      supabase.from("obligations").select("partner_id, title, due_date").eq("organisation_id", org),
+    ])
+    const fixturesByDay = new Map<string, { id: string; opponent: string }[]>()
+    for (const f of fixtures ?? []) {
+      const d = londonDay(f.kickoff)
+      fixturesByDay.set(d, [...(fixturesByDay.get(d) ?? []), { id: f.id, opponent: f.opponent }])
+    }
+    const have = new Set((existing ?? []).map((o) => `${o.partner_id ?? ""}|${key(o.title)}|${o.due_date}`))
+    rows.forEach((r, i) => {
+      if (!r.title) return skip(i, "No deliverable described.")
+      const partnerId = partnerFor(i, r.partner, false)
+      if (partnerId === undefined) return
+      let fixtureId: string | null = null
+      let matchDay: string | null = null
+      if (r.match_date) {
+        matchDay = parseDate(r.match_date)
+        if (!matchDay) return skip(i, `"${r.match_date}" isn't a match date we can read.`)
+        const options = fixturesByDay.get(matchDay) ?? []
+        if (!options.length) return skip(i, `No match on ${r.match_date} in Fixtures. Add or import fixtures first.`)
+        fixtureId = options[0].id
+      }
+      const due = r.due_date ? parseDate(r.due_date) : matchDay
+      if (r.due_date && !due) return skip(i, `"${r.due_date}" isn't a due date we can read.`)
+      if (!due) return skip(i, "Give a due date or a match date.")
+      const needsArt = parseBool(r.requires_asset, true)
+      if (needsArt === null) return skip(i, `"${r.requires_asset}" should be yes or no.`)
+      const k = `${partnerId ?? ""}|${key(r.title)}|${due}`
+      if (have.has(k) || seen.has(k)) return skip(i, "This deliverable is already in Starko for that date.")
+      seen.add(k)
+      inserts.push({
+        partner_id: partnerId,
+        fixture_id: fixtureId,
+        title: r.title.slice(0, 200),
+        placement: parsePlacement(r.placement),
+        source: /league/i.test(r.source) ? "league" : "contract",
+        requires_asset: needsArt,
+        due_date: due,
+        notes: r.notes || null,
+      })
+    })
+  }
+
+  if (input.kind === "allocations") {
+    const { data: existing } = await supabase.from("allocations").select("id, partner_id, label, season").eq("organisation_id", org)
+    const have = new Map((existing ?? []).map((a) => [`${a.partner_id}|${key(a.label)}|${a.season}`, a.id as string]))
+    rows.forEach((r, i) => {
+      const partnerId = partnerFor(i, r.partner, true)
+      if (!partnerId) return
+      if (!r.label) return skip(i, "No allocation name, e.g. Matchday tickets.")
+      const total = parseInt0(r.total)
+      if (total === null) return skip(i, `"${r.total}" isn't a whole number.`)
+      const season = r.season || "2026/27"
+      const k = `${partnerId}|${key(r.label)}|${season}`
+      if (seen.has(k)) return skip(i, "This allocation appears more than once in the file.")
+      seen.add(k)
+      const values = { partner_id: partnerId, label: r.label.slice(0, 120), total, season, kind: parseAllocationKind(r.kind, r.label) }
+      const existingId = have.get(k)
+      if (existingId) {
+        if (!input.update) return skip(i, "Already set up. Tick \"Update\" to change the total.")
+        updates.push({ id: existingId, values: { total, kind: values.kind } })
+      } else inserts.push(values)
+    })
+  }
+
+  const ready = inserts.length + updates.length
+  const result: ImportResult = {
+    ok: true,
+    message: "",
+    total: rows.length,
+    ready,
+    skipped: rows.length - ready,
+    imported: 0,
+    newPartners: [...toCreate.values()],
+    problems: problems.slice(0, 100),
+  }
+  if (!input.commit) {
+    result.message = ready ? `${ready} of ${rows.length} rows are ready to import.` : "Nothing here can be imported yet."
+    return result
+  }
+  if (!ready) return { ...result, ok: false, message: "Nothing to import. Fix the rows listed below and try again." }
+
+  // Create any partners the rows need, then point the rows at them.
+  if (toCreate.size) {
+    const { data: created, error } = await supabase
+      .from("partners")
+      .insert([...toCreate.values()].map((name) => ({ organisation_id: org, name: name.slice(0, 120) })))
+      .select("id, name")
+    if (error) return { ...result, ok: false, message: "Couldn't add the new partners. Nothing was imported." }
+    for (const p of created ?? []) partners.set(key(p.name), p.id)
+    for (const row of inserts) {
+      const p = row.partner_id
+      if (typeof p === "string" && p.startsWith("new:")) row.partner_id = partners.get(p.slice(4)) ?? null
+    }
+  }
+
+  const table = input.kind
+  for (let i = 0; i < inserts.length; i += 500) {
+    const chunk = inserts.slice(i, i + 500).map((r) => ({ organisation_id: org, ...r }))
+    const { error } = await supabase.from(table).insert(chunk)
+    if (error) {
+      return {
+        ...result,
+        ok: false,
+        imported: i,
+        message: `Stopped after ${i} rows: ${error.message}. The rows before that were imported.`,
+      }
+    }
+  }
+  for (const u of updates) {
+    await supabase.from(table).update(u.values).eq("id", u.id).eq("organisation_id", org)
+  }
+
+  await supabase.from("import_runs").insert({
+    organisation_id: org,
+    kind: input.kind,
+    file_name: clean(input.fileName, 200) || null,
+    rows_total: rows.length,
+    rows_imported: ready,
+    rows_skipped: rows.length - ready,
+    created_by: w.displayName,
+  })
+  for (const p of ["/partners", "/fixtures", "/obligations", "/overview", "/import"]) revalidatePath(p)
+
+  const added = inserts.length ? `${inserts.length} added` : ""
+  const changed = updates.length ? `${updates.length} updated` : ""
+  return {
+    ...result,
+    imported: ready,
+    message: `Imported: ${[added, changed].filter(Boolean).join(", ")}${toCreate.size ? `, plus ${toCreate.size} new partners` : ""}.`,
+  }
+}

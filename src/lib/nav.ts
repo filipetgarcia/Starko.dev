@@ -5,6 +5,9 @@ import {
   CalendarDays,
   ClipboardCheck,
   FileCheck2,
+  FileSpreadsheet,
+  BarChart3,
+  Bell,
   FolderOpen,
   Handshake,
   LayoutDashboard,
@@ -37,6 +40,7 @@ export const navGroups: NavGroup[] = [
       { title: "Asset library", href: "/assets", icon: FolderOpen },
       { title: "Partner hubs", href: "/upload-links", icon: Link2 },
       { title: "Proof", href: "/proof", icon: FileCheck2 },
+      { title: "Reports", href: "/reports", icon: BarChart3 },
     ],
   },
   {
@@ -50,6 +54,8 @@ export const navGroups: NavGroup[] = [
     label: "Settings",
     items: [
       { title: "Team", href: "/team", icon: Users },
+      { title: "Import", href: "/import", icon: FileSpreadsheet },
+      { title: "Notifications", href: "/notifications", icon: Bell },
       { title: "Settings", href: "/settings", icon: Settings },
     ],
   },
