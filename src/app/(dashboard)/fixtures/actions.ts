@@ -41,7 +41,7 @@ export async function createFixture(_prev: FormState, formData: FormData): Promi
   refresh()
   return {
     ok: true,
-    message: `Added vs ${row.opponent}.${sync.created ? ` ${sync.created} deliverables created from contracts.` : ""}`,
+    message: `Added vs ${row.opponent}.${sync.created ? ` ${sync.created} ${sync.created === 1 ? "deliverable" : "deliverables"} created from contracts.` : ""}`,
   }
 }
 

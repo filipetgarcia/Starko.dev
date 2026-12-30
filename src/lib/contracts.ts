@@ -217,11 +217,12 @@ export async function syncOrgContracts(org: string) {
 }
 
 export function describeSync(r: SyncResult) {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
   const parts = [
-    r.created && `${r.created} deliverables added`,
+    r.created && `${n(r.created, "deliverable", "deliverables")} added`,
     r.updated && `${r.updated} updated`,
     r.removed && `${r.removed} removed`,
-    r.allocations && `${r.allocations} allocations set`,
+    r.allocations && `${n(r.allocations, "allocation", "allocations")} set`,
   ].filter(Boolean)
   return parts.length ? parts.join(", ") : "Everything was already up to date"
 }
