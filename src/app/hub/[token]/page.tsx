@@ -4,6 +4,7 @@ import { CheckCircle2, Circle, CircleAlert, Clock } from "lucide-react"
 
 import { AssetRow } from "@/components/asset-list"
 import { FileUploader } from "@/components/file-uploader"
+import { LinkForm } from "@/components/link-form"
 import { Empty, Section, Stat, textareaClass } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -12,7 +13,7 @@ import { getHubData } from "@/lib/hub"
 import { ALL_ACCEPTED, specFor } from "@/lib/specs"
 import { getLinkContext, type UploadItem } from "@/lib/upload-links"
 import { UploadItemForm } from "../../u/[token]/upload-item"
-import { completePartnerStep, confirmHubUpload, prepareHubUpload, requestAllocation, reviewProof } from "./actions"
+import { addHubLink, completePartnerStep, confirmHubUpload, prepareHubUpload, requestAllocation, reviewProof } from "./actions"
 import { RequestForm } from "./request-form"
 
 export const metadata: Metadata = { title: "Partner hub", robots: { index: false, follow: false } }
@@ -167,6 +168,8 @@ async function HubContent({ params }: { params: PageProps<"/hub/[token]">["param
                         notePlaceholder="When should this go live? Anything the club should know?"
                         buttonLabel="Upload new version"
                       />
+                      <p className="my-3 border-t pt-3 text-xs font-medium text-muted-foreground">Or share a link to it</p>
+                      <LinkForm action={addHubLink.bind(null, token, a.id)} buttonLabel="Send link" />
                     </div>
                   </details>
                 </AssetRow>
@@ -181,6 +184,10 @@ async function HubContent({ params }: { params: PageProps<"/hub/[token]">["param
                 askTitle
                 askKind
               />
+              <p className="mt-4 mb-2 border-t pt-4 text-xs font-medium text-muted-foreground">
+                Or share a link (SharePoint, OneDrive, Google Drive, Dropbox)
+              </p>
+              <LinkForm action={addHubLink.bind(null, token, null)} askDetails buttonLabel="Send link" />
             </div>
             {data.archivedCount > 0 && (
               <p className="border-t px-4 py-2 text-xs text-muted-foreground">

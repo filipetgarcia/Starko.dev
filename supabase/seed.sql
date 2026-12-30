@@ -145,6 +145,13 @@ begin
     (org, kestrel, 'Showroom LED board',          'kestrel-led-1920.png',              'artwork',    'led',     1, 'live',     null, current_date - 70, null, 'failed', 'partner'),
     (org, oakmill, 'Community logo',              'oakmill-logo.png',                  'logo',       null,      1, 'live',     null, current_date - 300, null, 'passed', 'partner');
 
+  -- Two assets kept in SharePoint and Google Drive, linked rather than uploaded
+  insert into public.assets (organisation_id, partner_id, title, file_name, kind, channel, version, lifecycle, valid_from, spec_status, spec_notes, uploaded_by, source, external_url, external_provider) values
+    (org, harbour, 'Season photo library', 'SharePoint link', 'other', null, 1, 'live', current_date - 90, 'pending', 'Linked file: check it against the spec by hand.', 'club',
+     'link', 'https://riversidefc.sharepoint.com/sites/Partnerships/Shared%20Documents/Harbour%20Bank/Photos', 'sharepoint'),
+    (org, kestrel, 'Showroom LED board (fixed)', 'Google Drive link', 'artwork', 'led', 2, 'live', current_date - 2, 'pending', 'Linked file: check it against the spec by hand.', 'partner',
+     'link', 'https://drive.google.com/file/d/kestrel-led-board-v2/view', 'google_drive');
+
   -- Allocations for the season, with some already used
   insert into public.allocations (organisation_id, partner_id, kind, label, total) values (org, harbour, 'tickets', 'Matchday tickets', 120) returning id into alloc;
   insert into public.allocation_requests (organisation_id, allocation_id, partner_id, fixture_id, quantity, status, requested_by, created_at)

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache"
 
 import type { ConfirmInput, ConfirmResult, PrepareResult } from "@/components/file-uploader"
-import { recordAsset } from "@/lib/assets"
+import type { LinkFormState } from "@/components/link-form"
+import { recordAsset, recordLinkAsset } from "@/lib/assets"
 import { getAllocations } from "@/lib/partners"
 import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
 import { safeFileName, signedUploadUrl } from "@/lib/storage"
@@ -147,4 +148,29 @@ export async function confirmHubUpload(token: string, replacesAssetId: string | 
   if (result.spec.status === "failed" && result.spec.notes.length)
     return { ok: true, message: `Received, but it doesn't meet the spec: ${result.spec.notes.join(" ")}` }
   return { ok: true, message: result.replaced ? "New version received. The club can see it now." : "Received. Thank you." }
+}
+
+export async function addHubLink(
+  token: string,
+  replacesAssetId: string | null,
+  _prev: LinkFormState,
+  formData: FormData
+): Promise<LinkFormState> {
+  const ctx = await ctxFor(token)
+  if (!ctx) return { ok: false, message: "This hub link is no longer active." }
+  const result = await recordLinkAsset({
+    organisationId: ctx.organisation.id,
+    partnerId: ctx.partner.id,
+    url: String(formData.get("url") ?? ""),
+    uploadedBy: "partner",
+    uploadLinkId: ctx.link.id,
+    title: String(formData.get("title") ?? ""),
+    kind: String(formData.get("kind") ?? ""),
+    note: String(formData.get("note") ?? ""),
+    replacesAssetId,
+  })
+  if (!result.ok) return { ok: false, message: result.error }
+  refresh(token, ctx.partner.id)
+  const base = result.replaced ? "New version received. The club can see it now." : "Link received. Thank you."
+  return { ok: true, message: result.warning ? `${base} ${result.warning}` : base }
 }

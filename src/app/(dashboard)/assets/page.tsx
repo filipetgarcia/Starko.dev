@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "cn"
 import { ASSET_COLUMNS, KIND_LABELS, withUrls, type AssetRecord } from "@/lib/partners"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { formatBytes } from "@/lib/specs"
 import { getWorkspace } from "@/lib/workspace"
 import { archiveAsset, restoreAsset } from "../partners/actions"
 
@@ -38,6 +39,8 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
     archived: all.filter((a) => a.lifecycle === "archived").length,
     issues: all.filter((a) => a.lifecycle !== "archived" && a.spec_status === "failed").length,
     partners: new Set(all.filter((a) => a.lifecycle === "live").map((a) => a.partner_id)).size,
+    linked: all.filter((a) => a.source === "link").length,
+    storedBytes: all.filter((a) => a.source !== "link").reduce((n, a) => n + (a.size_bytes ?? 0), 0),
   }
 
   let list = all.filter((a) =>
@@ -68,7 +71,11 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
         <Stat label="Live & scheduled" value={counts.live} detail={`across ${counts.partners} partners`} />
         <Stat label="In the archive" value={counts.archived} detail="restorable at any time" />
         <Stat label="Needs fixing" value={counts.issues} detail="failed the artwork spec" />
-        <Stat label="Total files" value={all.length} />
+        <Stat
+          label="Stored in Starko"
+          value={counts.storedBytes ? formatBytes(counts.storedBytes) : "0 MB"}
+          detail={`${counts.linked} linked from SharePoint, OneDrive and others`}
+        />
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

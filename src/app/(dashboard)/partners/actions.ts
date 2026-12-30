@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache"
 
 import type { ConfirmInput, ConfirmResult, PrepareResult } from "@/components/file-uploader"
-import { recordAsset, setLifecycle } from "@/lib/assets"
+import type { LinkFormState } from "@/components/link-form"
+import { recordAsset, recordLinkAsset, setLifecycle } from "@/lib/assets"
 import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
 import { safeFileName, signedUploadUrl } from "@/lib/storage"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -129,4 +130,28 @@ export async function confirmClubUpload(
   if (!result.ok) return result
   refresh(partnerId)
   return { ok: true, message: result.replaced ? "New version is live. The old one is in the archive." : "Added to the library." }
+}
+
+export async function addClubLink(
+  partnerId: string,
+  replacesAssetId: string | null,
+  _prev: LinkFormState,
+  formData: FormData
+): Promise<LinkFormState> {
+  const org = await orgId()
+  if (!(await ownsPartner(org, partnerId))) return { ok: false, message: "Unknown partner." }
+  const result = await recordLinkAsset({
+    organisationId: org,
+    partnerId,
+    url: String(formData.get("url") ?? ""),
+    uploadedBy: "club",
+    title: String(formData.get("title") ?? ""),
+    kind: String(formData.get("kind") ?? ""),
+    note: String(formData.get("note") ?? ""),
+    replacesAssetId,
+  })
+  if (!result.ok) return { ok: false, message: result.error }
+  refresh(partnerId)
+  const base = result.replaced ? "New version linked. The old one is in the archive." : "Link added to the library."
+  return { ok: true, message: result.warning ? `${base} ${result.warning}` : base }
 }

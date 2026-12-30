@@ -1,7 +1,8 @@
-import { CheckCircle2, CircleAlert, Clock, FileText, Film } from "lucide-react"
+import { CheckCircle2, CircleAlert, Clock, ExternalLink, FileText, Film, Link2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { fmtDate } from "@/lib/format"
+import { PROVIDER_LABELS, type Provider } from "@/lib/links"
 import { CHANNEL_LABELS, KIND_LABELS, type AssetRecord } from "@/lib/partners"
 import { formatBytes, friendlyType } from "@/lib/specs"
 
@@ -36,7 +37,9 @@ export function AssetThumb({ asset }: { asset: AssetRecord }) {
   const isImage = asset.mime_type?.startsWith("image/")
   return (
     <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted text-muted-foreground">
-      {asset.url && isImage ? (
+      {asset.source === "link" ? (
+        <Link2 className="size-5" />
+      ) : asset.url && isImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={asset.url} alt="" className="size-full object-cover" />
       ) : asset.kind === "video" || asset.mime_type?.startsWith("video/") ? (
@@ -50,6 +53,7 @@ export function AssetThumb({ asset }: { asset: AssetRecord }) {
 
 export function assetMeta(a: AssetRecord) {
   const parts = [KIND_LABELS[a.kind] ?? a.kind]
+  if (a.source === "link") parts.push(`stored in ${PROVIDER_LABELS[(a.external_provider ?? "other") as Provider]}`)
   if (a.channel) parts.push(CHANNEL_LABELS[a.channel] ?? a.channel)
   parts.push(`v${a.version}`)
   if (a.mime_type) parts.push(friendlyType(a.mime_type))
@@ -82,7 +86,7 @@ export function AssetRow({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             {asset.url ? (
-              <a href={asset.url} target="_blank" rel="noreferrer" className="truncate text-sm font-medium hover:underline">
+              <a href={asset.url} target="_blank" rel="noreferrer noopener" className="truncate text-sm font-medium hover:underline">
                 {asset.title ?? asset.file_name}
               </a>
             ) : (
@@ -91,7 +95,7 @@ export function AssetRow({
             {partnerName && <span className="text-xs text-muted-foreground">· {partnerName}</span>}
           </div>
           <p className="truncate text-xs text-muted-foreground">
-            {asset.file_name} · {assetMeta(asset)}
+            {asset.source === "link" ? assetMeta(asset) : `${asset.file_name} · ${assetMeta(asset)}`}
           </p>
           <p className="text-xs text-muted-foreground">{assetDates(asset)}</p>
           {asset.partner_note && <p className="mt-1 text-xs">Note: {asset.partner_note}</p>}
@@ -102,6 +106,11 @@ export function AssetRow({
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <LifecycleBadge lifecycle={asset.lifecycle} />
+        {asset.source === "link" && asset.url && (
+          <a href={asset.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline">
+            <ExternalLink className="size-3" /> Open in {PROVIDER_LABELS[(asset.external_provider ?? "other") as Provider]}
+          </a>
+        )}
         {asset.channel && <SpecBadge status={asset.spec_status} />}
         {children}
       </div>

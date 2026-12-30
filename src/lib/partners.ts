@@ -25,6 +25,9 @@ export type AssetRecord = {
   uploaded_by: "partner" | "club"
   partner_note: string | null
   created_at: string
+  source: "upload" | "link"
+  external_url: string | null
+  external_provider: string | null
   url?: string
 }
 
@@ -55,7 +58,7 @@ export type AllocationRequestRecord = {
 }
 
 export const ASSET_COLUMNS =
-  "id, partner_id, title, file_name, file_path, kind, channel, version, lifecycle, archived_at, valid_from, valid_to, spec_status, spec_notes, mime_type, size_bytes, width, height, uploaded_by, partner_note, created_at"
+  "id, partner_id, title, file_name, file_path, kind, channel, version, lifecycle, archived_at, valid_from, valid_to, spec_status, spec_notes, mime_type, size_bytes, width, height, uploaded_by, partner_note, created_at, source, external_url, external_provider"
 
 export const KIND_LABELS: Record<string, string> = {
   artwork: "Artwork",
@@ -80,7 +83,10 @@ export const CHANNEL_LABELS: Record<string, string> = {
 
 export async function withUrls(assets: AssetRecord[]) {
   const urls = await signedReadUrls(assets.map((a) => a.file_path))
-  return assets.map((a) => ({ ...a, url: (a.file_path ? urls.get(a.file_path) : undefined) ?? undefined }))
+  return assets.map((a) => ({
+    ...a,
+    url: a.source === "link" ? (a.external_url ?? undefined) : ((a.file_path ? urls.get(a.file_path) : undefined) ?? undefined),
+  }))
 }
 
 export async function getAllocations(organisationId: string, partnerId?: string) {

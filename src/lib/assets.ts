@@ -1,5 +1,6 @@
 import { checkSpec } from "@/lib/specs"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { checkLink, PROVIDER_LABELS } from "@/lib/links"
 import { statObject } from "@/lib/storage"
 
 type RecordInput = {
@@ -114,4 +115,76 @@ export async function setLifecycle(organisationId: string, assetId: string, life
     )
     .eq("id", assetId)
     .eq("organisation_id", organisationId)
+}
+
+type LinkInput = {
+  organisationId: string
+  partnerId: string
+  url: string
+  uploadedBy: "partner" | "club"
+  title?: string | null
+  kind?: string | null
+  replacesAssetId?: string | null
+  uploadLinkId?: string | null
+  note?: string | null
+}
+
+// Adds a file that lives elsewhere (SharePoint, OneDrive, Drive...) to the library as a link.
+// Starko can't open the file, so it can't check it against the spec: it's marked for a manual check.
+export async function recordLinkAsset(input: LinkInput) {
+  const link = checkLink(input.url)
+  if (!link.ok) return { ok: false as const, error: link.error }
+
+  const supabase = createAdminClient()
+  let replaced: { id: string; title: string | null; kind: string; channel: string | null; version: number } | null = null
+  if (input.replacesAssetId) {
+    const { data } = await supabase
+      .from("assets")
+      .select("id, title, kind, channel, version")
+      .eq("id", input.replacesAssetId)
+      .eq("organisation_id", input.organisationId)
+      .eq("partner_id", input.partnerId)
+      .maybeSingle()
+    replaced = data
+  }
+
+  const title = input.title?.trim() || replaced?.title
+  if (!title) return { ok: false as const, error: "Give the file a name." }
+  const kind = input.kind && KINDS.has(input.kind) ? input.kind : (replaced?.kind ?? "artwork")
+  const today = new Date().toISOString().slice(0, 10)
+
+  const { data: asset, error } = await supabase
+    .from("assets")
+    .insert({
+      organisation_id: input.organisationId,
+      partner_id: input.partnerId,
+      upload_link_id: input.uploadLinkId ?? null,
+      replaces_asset_id: replaced?.id ?? null,
+      source: "link",
+      external_url: link.url,
+      external_provider: link.provider,
+      file_path: null,
+      file_name: `${PROVIDER_LABELS[link.provider]} link`,
+      title: title.slice(0, 200),
+      kind,
+      channel: replaced?.channel ?? null,
+      version: (replaced?.version ?? 0) + 1,
+      lifecycle: "live",
+      uploaded_by: input.uploadedBy,
+      valid_from: today,
+      partner_note: input.note?.trim().slice(0, 1000) || null,
+      spec_status: "pending",
+      spec_notes: "Linked file: check it against the spec by hand.",
+    })
+    .select("id")
+    .single()
+  if (error || !asset) return { ok: false as const, error: "Couldn't save the link. Please try again." }
+
+  if (replaced) {
+    await supabase
+      .from("assets")
+      .update({ lifecycle: "archived", archived_at: new Date().toISOString(), valid_to: today })
+      .eq("id", replaced.id)
+  }
+  return { ok: true as const, assetId: asset.id, replaced: Boolean(replaced), warning: link.warning, provider: link.provider }
 }

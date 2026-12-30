@@ -6,6 +6,7 @@ import { ArrowLeft, ExternalLink, Mail } from "lucide-react"
 import { AssetRow } from "@/components/asset-list"
 import { CopyLinkButton } from "@/components/copy-link-button"
 import { FileUploader } from "@/components/file-uploader"
+import { LinkForm } from "@/components/link-form"
 import { Empty, PageHeader, Section, Stat, inputClass, selectClass } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -15,6 +16,7 @@ import { ALL_ACCEPTED } from "@/lib/specs"
 import { getWorkspace } from "@/lib/workspace"
 import {
   addAllocation,
+  addClubLink,
   archiveAsset,
   confirmClubUpload,
   decideRequest,
@@ -118,6 +120,8 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
                         notePlaceholder="What changed?"
                         buttonLabel="Replace"
                       />
+                      <p className="my-3 border-t pt-3 text-xs font-medium text-muted-foreground">Or link to the new version</p>
+                      <LinkForm action={addClubLink.bind(null, partner.id, a.id)} buttonLabel="Link new version" />
                     </div>
                   </details>
                   <form action={archiveAsset}>
@@ -141,6 +145,10 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
             askTitle
             askKind
           />
+          <p className="mt-4 mb-2 border-t pt-4 text-xs font-medium text-muted-foreground">
+            Or link to a file in SharePoint, OneDrive, Google Drive or Dropbox
+          </p>
+          <LinkForm action={addClubLink.bind(null, partner.id, null)} askDetails />
         </div>
         {archived.length > 0 && (
           <details className="border-t">
