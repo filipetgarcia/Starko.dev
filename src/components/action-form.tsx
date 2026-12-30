@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useEffect, useRef } from "react"
+import { startTransition, useActionState, useEffect, useRef } from "react"
 import { CheckCircle2, CircleAlert, Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -31,7 +31,17 @@ export function ActionForm({
   }, [state, resetOnSuccess])
 
   return (
-    <form ref={ref} action={formAction} className={className}>
+    <form
+      ref={ref}
+      className={className}
+      // Submitting by hand stops React clearing the form, so a mistake doesn't wipe what was typed.
+      onSubmit={(e) => {
+        e.preventDefault()
+        const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null
+        const fd = new FormData(e.currentTarget, submitter)
+        startTransition(() => formAction(fd))
+      }}
+    >
       <fieldset disabled={pending} className="contents">
         {children}
       </fieldset>
