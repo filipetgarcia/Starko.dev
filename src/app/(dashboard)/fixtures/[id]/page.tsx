@@ -1,14 +1,15 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, Check, Mail, MoreHorizontal, Printer, X } from "lucide-react"
+import { ArrowLeft, Mail, Printer } from "lucide-react"
 
 import { ActionForm, Field } from "@/components/action-form"
 import { CopyTextButton } from "@/components/copy-text-button"
+import { ChecklistRow, SheetItemRow } from "@/components/sheet-rows"
 import { Empty, inputClass, PageHeader, Section, Stat, selectClass, textareaClass } from "@/components/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { fmtDateTime, relativeDue } from "@/lib/format"
-import { getSetup, getSheet, SOURCE_KIND_LABELS, supplierList, type SheetItem, type Source } from "@/lib/matchday"
+import { SOURCE_KIND_LABELS, supplierList, type ChecklistItem, type Screen, type SheetItem, type Source } from "@/lib/matchday"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 
@@ -26,59 +27,18 @@ import {
 
 export const metadata: Metadata = { title: "Match" }
 
-const STATE_STYLE = {
-  new: "bg-yellow-100 dark:bg-yellow-500/20",
-  removing: "bg-red-100 dark:bg-red-500/20",
-  running: "",
-} as const
-
 function ItemRow({ item }: { item: SheetItem }) {
-  const checked = Boolean(item.checked_at)
   return (
-    <li className="group flex items-start gap-2 py-1">
-      <form action={toggleChecked.bind(null, item.id)}>
-        <button
-          type="submit"
-          aria-label={checked ? `Mark ${item.title} as not checked` : `Mark ${item.title} as checked`}
-          className={`mt-0.5 flex size-4 items-center justify-center rounded border ${checked ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background"}`}
-        >
-          {checked && <Check className="size-3" />}
-        </button>
-      </form>
-      <div className="min-w-0 flex-1">
-        <span className={`rounded px-1 text-sm ${STATE_STYLE[item.state]} ${checked ? "text-muted-foreground line-through" : ""}`}>
-          {item.title}
-        </span>
-        {item.note && <span className="ml-1 text-xs text-muted-foreground">{item.note}</span>}
-        {item.state === "new" && <span className="ml-1 text-[11px] font-medium text-yellow-700">New</span>}
-        {item.state === "removing" && <span className="ml-1 text-[11px] font-medium text-red-700">Coming off</span>}
-        {item.obligation && (
-          <span className="ml-1 text-[11px] text-muted-foreground">· {item.obligation.status === "delivered" ? "delivered" : "deliverable"}</span>
-        )}
-      </div>
-      {/* Keyed on state so the menu closes once a choice is made */}
-      <details key={item.state} className="relative">
-        <summary className="flex size-6 cursor-pointer list-none items-center justify-center rounded text-muted-foreground hover:bg-muted" aria-label={`Options for ${item.title}`}>
-          <MoreHorizontal className="size-4" />
-        </summary>
-        <div className="absolute right-0 z-10 mt-1 flex w-44 flex-col rounded-lg border bg-popover p-1 text-sm shadow-md">
-          {(["new", "running", "removing"] as const)
-            .filter((s) => s !== item.state)
-            .map((s) => (
-              <form key={s} action={setItemState.bind(null, item.id, s)}>
-                <button type="submit" className="w-full rounded px-2 py-1.5 text-left hover:bg-muted">
-                  {s === "new" ? "Mark as new" : s === "running" ? "Keep running" : "Coming off this match"}
-                </button>
-              </form>
-            ))}
-          <form action={deleteSheetItem.bind(null, item.id)}>
-            <button type="submit" className="flex w-full items-center gap-1 rounded px-2 py-1.5 text-left text-destructive hover:bg-muted">
-              <X className="size-3.5" /> Delete line
-            </button>
-          </form>
-        </div>
-      </details>
-    </li>
+    <SheetItemRow
+      title={item.title}
+      note={item.note}
+      state={item.state}
+      checked={Boolean(item.checked_at)}
+      deliverable={item.obligation ? (item.obligation.status === "delivered" ? "delivered" : "deliverable") : null}
+      toggle={toggleChecked.bind(null, item.id)}
+      setState={setItemState.bind(null, item.id)}
+      remove={deleteSheetItem.bind(null, item.id)}
+    />
   )
 }
 
@@ -119,21 +79,34 @@ export default async function MatchPage({ params }: PageProps<"/fixtures/[id]">)
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
   const workspace = await getWorkspace()
   const org = workspace.organisation!.id
-  const supabase = createAdminClient()
-  const { data: fixture } = await supabase
-    .from("fixtures")
-    .select("id, opponent, competition, kickoff, is_home, matchday_sponsor_id, match_ball_sponsor_id, sheet_notes, sheet_started_at")
-    .eq("id", id)
-    .eq("organisation_id", org)
-    .maybeSingle()
+  // One database round trip for the whole page.
+  const { data, error } = await createAdminClient().rpc("match_sheet", { p_org: org, p_fixture: id })
+  if (error) throw new Error(error.message)
+  const sheetData = data as {
+    fixture: {
+      id: string
+      opponent: string
+      competition: string | null
+      kickoff: string
+      is_home: boolean
+      matchday_sponsor_id: string | null
+      match_ball_sponsor_id: string | null
+      sheet_notes: string | null
+      sheet_started_at: string | null
+    } | null
+    screens: Screen[]
+    sources: Source[]
+    items: SheetItem[]
+    checklist: ChecklistItem[]
+    partners: { id: string; name: string }[]
+    open_deliverables: number
+  }
+  const fixture = sheetData.fixture
   if (!fixture) notFound()
-
-  const [setup, sheet, { data: partners }, { count: deliverables }] = await Promise.all([
-    getSetup(org),
-    getSheet(org, id),
-    supabase.from("partners").select("id, name").eq("organisation_id", org).order("name"),
-    supabase.from("obligations").select("id", { count: "exact", head: true }).eq("fixture_id", id).neq("status", "delivered"),
-  ])
+  const setup = { screens: sheetData.screens, sources: sheetData.sources }
+  const sheet = { items: sheetData.items, checklist: sheetData.checklist }
+  const partners = sheetData.partners
+  const deliverables = sheetData.open_deliverables
   const { screens, sources } = setup
   const { items, checklist } = sheet
   const partnerName = (pid: string | null) => partners?.find((p) => p.id === pid)?.name
@@ -311,20 +284,14 @@ export default async function MatchPage({ params }: PageProps<"/fixtures/[id]">)
                 {checklist.map((c) => {
                   const screen = screens.find((s) => s.id === c.screen_id)
                   return (
-                    <li key={c.id} className="flex items-center gap-3 px-4 py-2.5">
-                      <form action={toggleChecklist.bind(null, c.id)}>
-                        <button
-                          type="submit"
-                          aria-label={c.done_at ? `Mark "${c.title}" as not done` : `Mark "${c.title}" as done`}
-                          className={`flex size-4 items-center justify-center rounded border ${c.done_at ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background"}`}
-                        >
-                          {c.done_at && <Check className="size-3" />}
-                        </button>
-                      </form>
-                      <span className={`flex-1 text-sm ${c.done_at ? "text-muted-foreground line-through" : ""}`}>{c.title}</span>
-                      {screen && !c.done_at && <span className="text-xs text-muted-foreground">use the {screen.name} content list</span>}
-                      {c.done_at && <span className="text-xs text-muted-foreground">{c.done_by}</span>}
-                    </li>
+                    <ChecklistRow
+                      key={c.id}
+                      title={c.title}
+                      done={Boolean(c.done_at)}
+                      doneBy={c.done_by}
+                      hint={screen ? `use the ${screen.name} content list` : null}
+                      toggle={toggleChecklist.bind(null, c.id)}
+                    />
                   )
                 })}
               </ul>

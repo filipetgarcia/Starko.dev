@@ -139,6 +139,8 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/obli
   const view = (VIEWS.find((v) => v.key === sp.view)?.key ?? "open") as (typeof VIEWS)[number]["key"]
   const partnerFilter = typeof sp.partner === "string" ? sp.partner : null
   const fixtureFilter = typeof sp.fixture === "string" ? sp.fixture : null
+  // Only the opened row gets its full panel (proof, upload, edit form), which keeps the page light.
+  const openId = typeof sp.open === "string" ? sp.open : null
 
   const workspace = await getWorkspace()
   const org = workspace.organisation!.id
@@ -168,7 +170,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/obli
   if (view === "delivered") list = [...list].reverse()
   list = list.slice(0, 150)
 
-  const urls = await signedReadUrls(list.flatMap((o) => o.proof.map((p) => p.file_path)))
+  const urls = await signedReadUrls(list.filter((o) => o.id === openId).flatMap((o) => o.proof.map((p) => p.file_path)))
   const open = all.filter((o) => o.status !== "delivered")
   const counts = {
     open: open.length,
@@ -179,7 +181,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/obli
 
   const href = (next: Record<string, string | null>) => {
     const p = new URLSearchParams()
-    const merged = { view: view === "open" ? null : view, partner: partnerFilter, fixture: fixtureFilter, ...next }
+    const merged = { view: view === "open" ? null : view, partner: partnerFilter, fixture: fixtureFilter, open: null, ...next }
     for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v)
     const qs = p.toString()
     return qs ? `/obligations?${qs}` : "/obligations"
@@ -249,10 +251,16 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/obli
         <ul className="divide-y">
           {list.map((o) => {
             const late = o.status !== "delivered" && o.due_date < today
+            const isOpen = o.id === openId
             return (
-              <li key={o.id}>
-                <details className="group">
-                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-4 py-3 hover:bg-muted/50">
+              <li key={o.id} id={`o-${o.id}`}>
+                <div>
+                  <Link
+                    href={href({ open: isOpen ? null : o.id })}
+                    scroll={false}
+                    aria-expanded={isOpen}
+                    className={`flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-muted/50 ${isOpen ? "bg-muted/40" : ""}`}
+                  >
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">{o.title}</p>
                       <p className="text-xs text-muted-foreground">
@@ -271,8 +279,9 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/obli
                     <Badge variant="outline" className={STATUS[o.status].className}>
                       {STATUS[o.status].label}
                     </Badge>
-                  </summary>
+                  </Link>
 
+                  {isOpen && (
                   <div className="grid gap-6 border-t bg-muted/20 px-4 py-4 lg:grid-cols-2">
                     <div className="flex flex-col gap-3">
                       <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Proof of delivery</p>
@@ -329,7 +338,8 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/obli
                       </ActionForm>
                     </div>
                   </div>
-                </details>
+                  )}
+                </div>
               </li>
             )
           })}

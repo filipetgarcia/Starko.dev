@@ -41,13 +41,22 @@ export const authRequired = () => process.env.AUTH_MODE === "required"
 const DEMO_SLUG = process.env.DEMO_ORG_SLUG ?? "riverside-fc"
 const DEMO_USER = { displayName: "Sam Okafor", email: "sam@riversidefc.example", initials: "SO" }
 
+// The demo club rarely changes, so its lookup is kept for a few minutes instead of being
+// repeated before every page. (Only in demo mode; signed-in users are always checked.)
+let demoOrg: { value: Workspace["organisation"]; until: number } | null = null
+
 async function loadDemo(): Promise<Workspace> {
-  const { data: organisation, error } = await createAdminClient()
-    .from("organisations")
-    .select("id, name, slug")
-    .eq("slug", DEMO_SLUG)
-    .maybeSingle()
-  if (error) throw new Error(error.message)
+  let organisation = demoOrg && demoOrg.until > Date.now() ? demoOrg.value : undefined
+  if (organisation === undefined) {
+    const { data, error } = await createAdminClient()
+      .from("organisations")
+      .select("id, name, slug")
+      .eq("slug", DEMO_SLUG)
+      .maybeSingle()
+    if (error) throw new Error(error.message)
+    organisation = data
+    if (data) demoOrg = { value: data, until: Date.now() + 5 * 60_000 }
+  }
   return { ...DEMO_USER, role: "owner", userId: null, authMode: "demo", signedIn: true, organisation }
 }
 
