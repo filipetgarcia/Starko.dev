@@ -257,7 +257,16 @@ async function HubContent({ params }: { params: PageProps<"/hub/[token]">["param
               {data.proof.slice(0, 15).map((p) => (
                 <li key={p.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{p.title ?? "Delivery proof"}</p>
+                    <p className="text-sm font-medium">
+                      {p.title ?? "Delivery proof"}
+                      {p.url ? (
+                        <a href={p.url} target="_blank" rel="noreferrer noopener" className="ml-2 text-xs font-normal text-primary hover:underline">
+                          View proof
+                        </a>
+                      ) : (
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">No file attached yet</span>
+                      )}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {p.opponent ? `vs ${p.opponent} · ` : ""}
                       {fmtDate(p.created_at)}

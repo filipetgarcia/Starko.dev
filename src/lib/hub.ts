@@ -1,5 +1,6 @@
 import { ASSET_COLUMNS, getAllocationRequests, getAllocations, withUrls, type AssetRecord } from "@/lib/partners"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { withProofUrls } from "@/lib/storage"
 import { getUploadItems, type UploadLinkContext } from "@/lib/upload-links"
 
 export type PartnerStep = {
@@ -34,7 +35,7 @@ export async function getHubData(ctx: UploadLinkContext) {
       .limit(6),
     supabase
       .from("proof")
-      .select("id, title, note, file_path, partner_status, partner_comment, created_at, obligations!inner(partner_id, fixtures(opponent))")
+      .select("id, title, note, file_path, file_name, external_url, partner_status, partner_comment, created_at, obligations!inner(partner_id, fixtures(opponent))")
       .eq("organisation_id", org)
       .eq("obligations.partner_id", partnerId)
       .eq("shared_with_partner", true)
@@ -65,12 +66,13 @@ export async function getHubData(ctx: UploadLinkContext) {
     assets,
     archivedCount,
     fixtures: fixturesRes.data ?? [],
-    proof: (proofRes.data ?? []).map((p) => {
+    proof: (await withProofUrls((proofRes.data ?? []) as unknown as { file_path: string | null; external_url: string | null }[])).map((p) => {
       const row = p as unknown as {
         id: string
         title: string | null
         note: string | null
         file_path: string | null
+        url: string | null
         partner_status: "pending" | "approved" | "queried"
         partner_comment: string | null
         created_at: string

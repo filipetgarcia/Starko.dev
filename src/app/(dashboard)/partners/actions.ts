@@ -1,10 +1,12 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { redirect } from "next/navigation"
 
 import type { ConfirmInput, ConfirmResult, PrepareResult } from "@/components/file-uploader"
 import type { LinkFormState } from "@/components/link-form"
 import { recordAsset, recordLinkAsset, setLifecycle } from "@/lib/assets"
+import { email, isoDate, optStr, str } from "@/lib/form-values"
 import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
 import { safeFileName, signedUploadUrl } from "@/lib/storage"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -154,4 +156,48 @@ export async function addClubLink(
   refresh(partnerId)
   const base = result.replaced ? "New version linked. The old one is in the archive." : "Link added to the library."
   return { ok: true, message: result.warning ? `${base} ${result.warning}` : base }
+}
+
+type PartnerFormState = { ok: boolean; message: string } | null
+
+function readPartner(formData: FormData) {
+  const name = str(formData, "name", 120)
+  const mail = email(formData, "contact_email")
+  return {
+    name,
+    mailOk: mail.ok,
+    row: {
+      name,
+      tier: optStr(formData, "tier", 80),
+      contact_name: optStr(formData, "contact_name", 120),
+      contact_email: mail.ok ? mail.value : null,
+      contract_end: isoDate(formData, "contract_end"),
+    },
+  }
+}
+
+export async function createPartner(_prev: PartnerFormState, formData: FormData): Promise<PartnerFormState> {
+  const org = await orgId()
+  const { name, mailOk, row } = readPartner(formData)
+  if (!name) return { ok: false, message: "Give the partner a name." }
+  if (!mailOk) return { ok: false, message: "That email address doesn't look right." }
+  const supabase = createAdminClient()
+  const { data: existing } = await supabase.from("partners").select("id").eq("organisation_id", org).ilike("name", name).maybeSingle()
+  if (existing) return { ok: false, message: `${name} is already a partner.` }
+  const { data, error } = await supabase.from("partners").insert({ organisation_id: org, ...row }).select("id").single()
+  if (error || !data) return { ok: false, message: "Couldn't add the partner. Please try again." }
+  refresh(data.id)
+  redirect(`/partners/${data.id}`)
+}
+
+export async function updatePartner(partnerId: string, _prev: PartnerFormState, formData: FormData): Promise<PartnerFormState> {
+  const org = await orgId()
+  if (!(await ownsPartner(org, partnerId))) return { ok: false, message: "Unknown partner." }
+  const { name, mailOk, row } = readPartner(formData)
+  if (!name) return { ok: false, message: "The partner needs a name." }
+  if (!mailOk) return { ok: false, message: "That email address doesn't look right." }
+  const { error } = await createAdminClient().from("partners").update(row).eq("id", partnerId).eq("organisation_id", org)
+  if (error) return { ok: false, message: "Couldn't save the changes. Please try again." }
+  refresh(partnerId)
+  return { ok: true, message: "Saved." }
 }

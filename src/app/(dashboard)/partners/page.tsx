@@ -2,11 +2,14 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { ChevronRight } from "lucide-react"
 
+import { ActionForm } from "@/components/action-form"
 import { Empty, PageHeader } from "@/components/page-header"
+import { PartnerFields } from "@/components/partner-fields"
 import { Badge } from "@/components/ui/badge"
 import { fmtDate, initials, plural, relativeDue } from "@/lib/format"
 import { getPartnerList } from "@/lib/partners"
 import { getWorkspace } from "@/lib/workspace"
+import { createPartner } from "./actions"
 
 export const metadata: Metadata = { title: "Partners" }
 
@@ -20,6 +23,15 @@ export default async function PartnersPage() {
         title="Partners"
         description="Every partner, what's live for them, what they're owed and what's coming up."
       />
+
+      <details className="rounded-xl border bg-card" open={partners.length === 0}>
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">Add a partner</summary>
+        <div className="border-t px-4 py-4">
+          <ActionForm action={createPartner} submitLabel="Add partner">
+            <PartnerFields />
+          </ActionForm>
+        </div>
+      </details>
 
       <div className="rounded-xl border bg-card">
         {partners.length === 0 && <Empty>No partners yet.</Empty>}
@@ -67,3 +79,4 @@ export default async function PartnersPage() {
     </div>
   )
 }
+

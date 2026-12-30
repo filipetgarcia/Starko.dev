@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin"
-import { signedReadUrls } from "@/lib/storage"
+import { signedReadUrls, withProofUrls } from "@/lib/storage"
 
 export type Lifecycle = "live" | "scheduled" | "archived"
 
@@ -210,7 +210,7 @@ export async function getPartnerDetail(organisationId: string, partnerId: string
       .order("due_date"),
     supabase
       .from("proof")
-      .select("id, title, note, partner_status, partner_comment, created_at, obligations!inner(partner_id)")
+      .select("id, title, note, file_path, file_name, external_url, partner_status, partner_comment, created_at, obligations!inner(partner_id)")
       .eq("organisation_id", organisationId)
       .eq("obligations.partner_id", partnerId)
       .order("created_at", { ascending: false })
@@ -251,14 +251,19 @@ export async function getPartnerDetail(organisationId: string, partnerId: string
       asset_id: string | null
       fixtures: { opponent: string } | null
     }[],
-    proof: (proofRes.data ?? []) as unknown as {
-      id: string
-      title: string | null
-      note: string | null
-      partner_status: "pending" | "approved" | "queried"
-      partner_comment: string | null
-      created_at: string
-    }[],
+    proof: await withProofUrls(
+      (proofRes.data ?? []) as unknown as {
+        id: string
+        title: string | null
+        note: string | null
+        file_path: string | null
+        file_name: string | null
+        external_url: string | null
+        partner_status: "pending" | "approved" | "queried"
+        partner_comment: string | null
+        created_at: string
+      }[]
+    ),
     activations: (activationsRes.data ?? []).map((a) => {
       const steps = (a.activation_steps ?? []) as { id: string; done_at: string | null }[]
       return { ...a, done: steps.filter((s) => s.done_at).length, steps: steps.length }

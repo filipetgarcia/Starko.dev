@@ -17,6 +17,9 @@ const PDF = ["application/pdf"]
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 export const ALL_ACCEPTED = [...IMAGE, ...VIDEO, ...PDF]
+// Proof can also be a playout log exported as a spreadsheet
+export const SHEETS = ["text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel"]
+export const PROOF_ACCEPTED = [...ALL_ACCEPTED, ...SHEETS]
 
 export const PLACEMENT_SPECS: Record<Placement, Spec> = {
   led: {
@@ -108,6 +111,9 @@ export function friendlyType(mime: string | null | undefined) {
     "video/mp4": "MP4",
     "video/quicktime": "MOV",
     "application/pdf": "PDF",
+    "text/csv": "CSV",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel",
+    "application/vnd.ms-excel": "Excel",
   }
   return mime ? (map[mime] ?? mime) : "Unknown type"
 }

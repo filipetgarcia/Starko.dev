@@ -35,3 +35,9 @@ export function safeFileName(name: string) {
 }
 
 export const STORAGE_BUCKET = BUCKET
+
+// Adds a viewable url to proof rows: the link itself, or a short-lived signed url for an uploaded file.
+export async function withProofUrls<T extends { file_path?: string | null; external_url?: string | null }>(rows: T[]) {
+  const urls = await signedReadUrls(rows.map((r) => (r.external_url ? null : r.file_path)))
+  return rows.map((r) => ({ ...r, url: r.external_url ?? (r.file_path ? urls.get(r.file_path) : undefined) ?? null }))
+}

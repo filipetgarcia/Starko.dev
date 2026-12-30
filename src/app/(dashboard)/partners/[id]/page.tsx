@@ -5,7 +5,9 @@ import { ArrowLeft, ExternalLink, Mail } from "lucide-react"
 
 import { AssetRow } from "@/components/asset-list"
 import { CopyLinkButton } from "@/components/copy-link-button"
+import { ActionForm } from "@/components/action-form"
 import { FileUploader } from "@/components/file-uploader"
+import { PartnerFields } from "@/components/partner-fields"
 import { LinkForm } from "@/components/link-form"
 import { Empty, PageHeader, Section, Stat, inputClass, selectClass } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
@@ -23,6 +25,7 @@ import {
   ensureHubLink,
   prepareClubUpload,
   restoreAsset,
+  updatePartner,
 } from "../actions"
 
 export const metadata: Metadata = { title: "Partner" }
@@ -84,6 +87,15 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
           )
         }
       />
+
+      <details className="rounded-xl border bg-card">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-muted-foreground hover:text-foreground">Edit partner details</summary>
+        <div className="border-t px-4 py-4">
+          <ActionForm action={updatePartner.bind(null, partner.id)}>
+            <PartnerFields p={partner} />
+          </ActionForm>
+        </div>
+      </details>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Live assets" value={live.length} detail={`${archived.length} in the archive`} />
@@ -252,7 +264,16 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
           </ul>
         </Section>
 
-        <Section title="Open obligations" description="Contract and league deliverables still to do." flush>
+        <Section
+          title="Open obligations"
+          description="Contract and league deliverables still to do."
+          actions={
+            <Link href={`/obligations?partner=${partner.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Manage and add proof
+            </Link>
+          }
+          flush
+        >
           {obligations.length === 0 && <Empty>Everything is delivered.</Empty>}
           <ul className="divide-y">
             {obligations.map((o) => (
@@ -306,7 +327,14 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
           {proof.slice(0, 10).map((p) => (
             <li key={p.id} className="flex items-start gap-3 px-4 py-2.5">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm">{p.title ?? "Proof"}</p>
+                <p className="truncate text-sm">
+                  {p.title ?? "Proof"}
+                  {p.url && (
+                    <a href={p.url} target="_blank" rel="noreferrer noopener" className="ml-2 text-xs text-muted-foreground hover:underline">
+                      View
+                    </a>
+                  )}
+                </p>
                 <p className="text-xs text-muted-foreground">
                   {fmtDate(p.created_at)}
                   {p.note ? ` · ${p.note}` : ""}

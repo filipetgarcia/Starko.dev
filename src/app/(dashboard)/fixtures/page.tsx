@@ -1,16 +1,123 @@
 import type { Metadata } from "next"
-import { CalendarDays } from "lucide-react"
+import Link from "next/link"
 
-import { PagePlaceholder } from "@/components/page-placeholder"
+import { ActionForm, Field } from "@/components/action-form"
+import { Empty, PageHeader, Section, inputClass, selectClass } from "@/components/page-header"
+import { Badge } from "@/components/ui/badge"
+import { buttonVariants } from "@/components/ui/button"
+import { fmtDateTime, relativeDue } from "@/lib/format"
+import { toUkInput } from "@/lib/form-values"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { getWorkspace } from "@/lib/workspace"
+import { createFixture, deleteFixture, updateFixture } from "./actions"
 
 export const metadata: Metadata = { title: "Fixtures" }
 
-export default function Page() {
+type Fixture = {
+  id: string
+  opponent: string
+  competition: string | null
+  kickoff: string
+  is_home: boolean
+  obligations: { status: string }[]
+  activations: { id: string }[]
+}
+
+function FixtureFields({ f }: { f?: Fixture }) {
   return (
-    <PagePlaceholder
-      title="Fixtures"
-      description="Upcoming and past matches, with the partner activations tied to each."
-      icon={CalendarDays}
-    />
+    <div className="grid gap-2 sm:grid-cols-[1.4fr_1fr_1.2fr_110px]">
+      <Field label="Opponent">
+        <input name="opponent" required defaultValue={f?.opponent} placeholder="e.g. Eastport Albion" className={inputClass} />
+      </Field>
+      <Field label="Competition">
+        <input name="competition" defaultValue={f?.competition ?? ""} placeholder="League, Cup…" className={inputClass} />
+      </Field>
+      <Field label="Kick-off (UK time)">
+        <input name="kickoff" type="datetime-local" required defaultValue={f ? toUkInput(f.kickoff) : undefined} className={inputClass} />
+      </Field>
+      <Field label="Venue">
+        <select name="is_home" defaultValue={f && !f.is_home ? "away" : "home"} className={selectClass}>
+          <option value="home">Home</option>
+          <option value="away">Away</option>
+        </select>
+      </Field>
+    </div>
+  )
+}
+
+export default async function FixturesPage() {
+  const workspace = await getWorkspace()
+  const { data, error } = await createAdminClient()
+    .from("fixtures")
+    .select("id, opponent, competition, kickoff, is_home, obligations(status), activations(id)")
+    .eq("organisation_id", workspace.organisation!.id)
+    .order("kickoff")
+  if (error) throw new Error(error.message)
+
+  const all = (data ?? []) as unknown as Fixture[]
+  const now = new Date().toISOString()
+  const upcoming = all.filter((f) => f.kickoff >= now)
+  const past = all.filter((f) => f.kickoff < now).reverse()
+
+  const row = (f: Fixture) => {
+    const open = f.obligations.filter((o) => o.status !== "delivered").length
+    return (
+      <li key={f.id}>
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center gap-4 px-4 py-3 hover:bg-muted/50">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">
+                {f.is_home ? "vs" : "at"} {f.opponent}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {fmtDateTime(f.kickoff)} · {relativeDue(f.kickoff.slice(0, 10))}
+                {f.competition ? ` · ${f.competition}` : ""}
+              </p>
+            </div>
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              {f.obligations.length} deliverables · {f.activations.length} activations
+            </span>
+            {open > 0 ? <Badge variant="secondary">{open} open</Badge> : f.obligations.length ? <Badge variant="outline">All delivered</Badge> : null}
+            <span className="text-xs text-muted-foreground group-open:hidden">Edit</span>
+          </summary>
+          <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-4">
+            <ActionForm action={updateFixture.bind(null, f.id)}>
+              <FixtureFields f={f} />
+            </ActionForm>
+            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+              <Link href={`/obligations?fixture=${f.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Deliverables for this match
+              </Link>
+              <ActionForm action={deleteFixture.bind(null, f.id)} submitLabel="Delete match" variant="outline" className="flex items-center gap-2">
+                {null}
+              </ActionForm>
+            </div>
+          </div>
+        </details>
+      </li>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Fixtures" description="Every match, and the deliverables and activations tied to it. Times are UK time." />
+
+      <Section title="Add a match">
+        <ActionForm action={createFixture} submitLabel="Add match" resetOnSuccess>
+          <FixtureFields />
+        </ActionForm>
+      </Section>
+
+      <Section title="Upcoming" description={`${upcoming.length} matches`} flush>
+        {upcoming.length === 0 && <Empty>No upcoming matches. Add one above.</Empty>}
+        <ul className="divide-y">{upcoming.map(row)}</ul>
+      </Section>
+
+      {past.length > 0 && (
+        <Section title="Played" description={`${past.length} matches`} flush>
+          <ul className="divide-y">{past.map(row)}</ul>
+        </Section>
+      )}
+    </div>
   )
 }

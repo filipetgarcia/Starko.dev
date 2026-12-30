@@ -5,12 +5,16 @@ import { Empty, PageHeader, Stat } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { fmtDate } from "@/lib/format"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { withProofUrls } from "@/lib/storage"
 import { getWorkspace } from "@/lib/workspace"
 
 export const metadata: Metadata = { title: "Proof" }
 
 type ProofRow = {
   id: string
+  file_path: string | null
+  file_name: string | null
+  external_url: string | null
   title: string | null
   note: string | null
   partner_status: "pending" | "approved" | "queried"
@@ -26,19 +30,19 @@ export default async function ProofPage() {
   const workspace = await getWorkspace()
   const { data, error } = await createAdminClient()
     .from("proof")
-    .select("id, title, note, partner_status, partner_comment, created_at, reviewed_at, obligations(partner_id, partners(id, name), fixtures(opponent))")
+    .select("id, title, note, file_path, file_name, external_url, partner_status, partner_comment, created_at, reviewed_at, obligations(partner_id, partners(id, name), fixtures(opponent))")
     .eq("organisation_id", workspace.organisation!.id)
     .order("created_at", { ascending: false })
   if (error) throw new Error(error.message)
 
-  const rows = ((data ?? []) as unknown as ProofRow[]).sort((a, b) => ORDER[a.partner_status] - ORDER[b.partner_status])
+  const rows = (await withProofUrls((data ?? []) as unknown as ProofRow[])).sort((a, b) => ORDER[a.partner_status] - ORDER[b.partner_status])
   const count = (s: ProofRow["partner_status"]) => rows.filter((r) => r.partner_status === s).length
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Proof"
-        description="Photos, playout logs and reports for every delivered item. Partners sign off or query them from their hub."
+        description="Photos, playout logs and reports for every delivered item. Add proof from Obligations; partners sign off or query it from their hub."
       />
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Queried by partners" value={count("queried")} detail="Need a response" />
@@ -51,7 +55,16 @@ export default async function ProofPage() {
           {rows.map((p) => (
             <li key={p.id} className="flex items-start gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm">{p.title ?? "Proof"}</p>
+                <p className="text-sm">
+                  {p.title ?? "Proof"}
+                  {p.url ? (
+                    <a href={p.url} target="_blank" rel="noreferrer noopener" className="ml-2 text-xs text-muted-foreground hover:underline">
+                      View
+                    </a>
+                  ) : (
+                    <span className="ml-2 text-xs text-amber-800">no file</span>
+                  )}
+                </p>
                 <p className="text-xs text-muted-foreground">
                   {p.obligations?.partners ? (
                     <Link href={`/partners/${p.obligations.partners.id}`} className="hover:underline">
