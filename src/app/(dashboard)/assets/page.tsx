@@ -123,7 +123,7 @@ export default async function AssetsPage({ searchParams }: PageProps<"/assets">)
                 )}
                 <form action={a.lifecycle === "archived" ? restoreAsset : archiveAsset}>
                   <input type="hidden" name="assetId" value={a.id} />
-                  <Button variant={a.lifecycle === "archived" ? "outline" : "ghost"} size="sm">
+                  <Button type="submit" variant={a.lifecycle === "archived" ? "outline" : "ghost"} size="sm">
                     {a.lifecycle === "archived" ? "Make live again" : "Archive"}
                   </Button>
                 </form>

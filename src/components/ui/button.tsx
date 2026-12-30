@@ -39,6 +39,7 @@ const buttonVariants = cva(
   }
 )
 
+// Base UI buttons default to type="button": inside a <form>, pass type="submit" or the form never submits.
 function Button({
   className,
   variant = "default",

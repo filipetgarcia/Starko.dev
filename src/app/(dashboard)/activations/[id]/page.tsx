@@ -65,7 +65,7 @@ export default async function ActivationPage({ params }: PageProps<"/activations
               <option value="done">Done</option>
               <option value="cancelled">Cancelled</option>
             </select>
-            <Button variant="outline" size="sm" className="h-8">
+            <Button type="submit" variant="outline" size="sm" className="h-8">
               Update
             </Button>
           </form>
@@ -128,7 +128,7 @@ export default async function ActivationPage({ params }: PageProps<"/activations
                         <input type="hidden" name="stepId" value={s.id} />
                         <input name="assignee" defaultValue={s.assignee ?? ""} placeholder="Assign to" className={`${inputClass} h-7 w-32 text-xs`} />
                         <input type="date" name="due_date" defaultValue={s.due_date} className={`${inputClass} h-7 w-36 text-xs`} />
-                        <Button variant="ghost" size="xs">
+                        <Button type="submit" variant="ghost" size="xs">
                           Save
                         </Button>
                       </form>

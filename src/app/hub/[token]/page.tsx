@@ -270,7 +270,7 @@ async function HubContent({ params }: { params: PageProps<"/hub/[token]">["param
                       <form action={reviewProof.bind(null, token)}>
                         <input type="hidden" name="proofId" value={p.id} />
                         <input type="hidden" name="decision" value="approved" />
-                        <Button size="sm">Sign off</Button>
+                        <Button type="submit" size="sm">Sign off</Button>
                       </form>
                       <details className="w-full sm:w-72">
                         <summary className="cursor-pointer text-right text-xs text-muted-foreground hover:text-foreground">Something&apos;s not right</summary>
@@ -278,7 +278,7 @@ async function HubContent({ params }: { params: PageProps<"/hub/[token]">["param
                           <input type="hidden" name="proofId" value={p.id} />
                           <input type="hidden" name="decision" value="queried" />
                           <textarea name="comment" required rows={2} placeholder="What's wrong?" className={textareaClass} />
-                          <Button size="sm" variant="outline">
+                          <Button type="submit" size="sm" variant="outline">
                             Send query
                           </Button>
                         </form>

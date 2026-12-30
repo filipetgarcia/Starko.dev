@@ -84,14 +84,14 @@ export default async function MessagePage({ params }: PageProps<"/inbox/[id]">) 
         <div className="flex gap-2">
           <form action={processMessage}>
             <input type="hidden" name="messageId" value={m.id} />
-            <Button variant="outline" size="sm">
+            <Button type="submit" variant="outline" size="sm">
               <Sparkles /> {m.status === "new" ? "Process" : "Re-run"}
             </Button>
           </form>
           <form action={setMessageStatus}>
             <input type="hidden" name="messageId" value={m.id} />
             <input type="hidden" name="status" value={m.status === "done" ? "processed" : "done"} />
-            <Button size="sm" variant={m.status === "done" ? "outline" : "default"}>
+            <Button type="submit" size="sm" variant={m.status === "done" ? "outline" : "default"}>
               <CheckCircle2 /> {m.status === "done" ? "Reopen" : "Mark done"}
             </Button>
           </form>
@@ -135,12 +135,12 @@ export default async function MessagePage({ params }: PageProps<"/inbox/[id]">) 
                       <div className="flex gap-1">
                         <form action={acceptAction}>
                           <input type="hidden" name="actionId" value={a.id} />
-                          <Button size="sm">{meta.accept}</Button>
+                          <Button type="submit" size="sm">{meta.accept}</Button>
                         </form>
                         <form action={setActionStatus}>
                           <input type="hidden" name="actionId" value={a.id} />
                           <input type="hidden" name="status" value="dismissed" />
-                          <Button size="icon-sm" variant="ghost" aria-label="Dismiss">
+                          <Button type="submit" size="icon-sm" variant="ghost" aria-label="Dismiss">
                             <X />
                           </Button>
                         </form>
@@ -179,7 +179,7 @@ export default async function MessagePage({ params }: PageProps<"/inbox/[id]">) 
             <form action={saveDraft} className="flex flex-col gap-2">
               <input type="hidden" name="messageId" value={m.id} />
               <textarea name="draft" defaultValue={draft} rows={14} className={`${textareaClass} leading-relaxed`} />
-              <Button variant="outline" size="sm" className="self-start">
+              <Button type="submit" variant="outline" size="sm" className="self-start">
                 Save changes
               </Button>
             </form>

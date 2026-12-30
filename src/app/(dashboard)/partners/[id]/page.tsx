@@ -79,7 +79,7 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
           ) : (
             <form action={ensureHubLink}>
               <input type="hidden" name="partnerId" value={partner.id} />
-              <Button size="sm">Create partner hub link</Button>
+              <Button type="submit" size="sm">Create partner hub link</Button>
             </form>
           )
         }
@@ -127,7 +127,7 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
                   <form action={archiveAsset}>
                     <input type="hidden" name="assetId" value={a.id} />
                     <input type="hidden" name="partnerId" value={partner.id} />
-                    <Button variant="ghost" size="sm" className="text-muted-foreground">
+                    <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground">
                       Archive
                     </Button>
                   </form>
@@ -161,7 +161,7 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
                   <form action={restoreAsset}>
                     <input type="hidden" name="assetId" value={a.id} />
                     <input type="hidden" name="partnerId" value={partner.id} />
-                    <Button variant="outline" size="sm">
+                    <Button type="submit" variant="outline" size="sm">
                       Make live again
                     </Button>
                   </form>
@@ -236,7 +236,7 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
                         <input type="hidden" name="requestId" value={r.id} />
                         <input type="hidden" name="partnerId" value={partner.id} />
                         <input type="hidden" name="status" value={s} />
-                        <Button size="sm" variant={s === "confirmed" ? "default" : "ghost"}>
+                        <Button type="submit" size="sm" variant={s === "confirmed" ? "default" : "ghost"}>
                           {s === "confirmed" ? "Confirm" : "Decline"}
                         </Button>
                       </form>

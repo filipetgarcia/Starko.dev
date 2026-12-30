@@ -67,7 +67,7 @@ export default async function InboxPage() {
         actions={
           unprocessed > 0 && (
             <form action={processAll}>
-              <Button size="sm">
+              <Button type="submit" size="sm">
                 <Sparkles /> Process {unprocessed} new
               </Button>
             </form>
