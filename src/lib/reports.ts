@@ -94,6 +94,126 @@ export async function getPartnerReport(org: string, partnerId: string, period: P
   ])
   if (!partnerRes.data) return null
 
+  type RawProof = {
+    id: string
+    title: string | null
+    note: string | null
+    file_path: string | null
+    external_url: string | null
+    mime_type: string | null
+    partner_status: string | null
+    shared_with_partner: boolean | null
+  }
+  const rows = obligationsRes.data ?? []
+  // One request for every proof file's link, rather than one per deliverable.
+  const allRaw = rows.flatMap((o, index) =>
+    ((o.proof ?? []) as RawProof[])
+      // Partners only see proof the club has shared with them.
+      .filter((p) => audience === "club" || p.shared_with_partner !== false)
+      .map((p) => ({ ...p, index }))
+  )
+  const withUrls = await withProofUrls(allRaw)
+  const deliverables: ReportDeliverable[] = rows.map((o, index) => ({
+    id: o.id,
+    title: o.title,
+    placement: o.placement,
+    source: o.source,
+    due_date: o.due_date,
+    status: o.status,
+    fixture: (o.fixtures as unknown as ReportDeliverable["fixture"]) ?? null,
+    proof: withUrls
+      .filter((p) => p.index === index)
+      .map(({ id, title, note, url, mime_type, partner_status, shared_with_partner }) => ({
+        id,
+        title,
+        note,
+        url,
+        mime_type,
+        partner_status,
+        shared_with_partner,
+      })),
+  }))
+
+  const today = todayIso()
+  const p = sp.period
+  if (p === "30d") return { from: addDays(today, -30), to: today, label: "Last 30 days", key: "30d" }
+  if (p === "month") {
+    const from = `${today.slice(0, 7)}-01`
+    return { from, to: today, label: "This month so far", key: "month" }
+  }
+  if (p === "custom" && isIso(sp.from) && isIso(sp.to) && sp.from <= sp.to) {
+    return { from: sp.from, to: sp.to, label: "Custom dates", key: "custom" }
+  }
+  return { ...seasonOf(today), key: "season" }
+}
+
+export const PERIOD_OPTIONS = [
+  ["season", "This season"],
+  ["month", "This month"],
+  ["30d", "Last 30 days"],
+] as const
+
+export type ReportDeliverable = {
+  id: string
+  title: string
+  placement: string | null
+  source: string
+  due_date: string
+  status: string
+  fixture: { opponent: string; kickoff: string } | null
+  proof: {
+    id: string
+    title: string | null
+    note: string | null
+    url: string | null
+    mime_type: string | null
+    partner_status: string | null
+    shared_with_partner: boolean | null
+  }[]
+}
+
+export type PartnerReport = Awaited<ReturnType<typeof getPartnerReport>>
+
+// One partner's delivery for a period: what was owed, what was delivered, the proof, and the extras.
+export async function getPartnerReport(org: string, partnerId: string, period: Period, audience: "club" | "partner") {
+  const supabase = createAdminClient()
+  const [orgRes, partnerRes, obligationsRes, activationsRes, allocationsRes, requestsRes, assetsRes] = await Promise.all([
+    supabase.from("organisations").select("name").eq("id", org).single(),
+    supabase.from("partners").select("id, name, tier, contact_name, contract_end").eq("id", partnerId).eq("organisation_id", org).maybeSingle(),
+    supabase
+      .from("obligations")
+      .select(
+        "id, title, placement, source, due_date, status, fixtures(opponent, kickoff), proof(id, title, note, file_path, external_url, mime_type, partner_status, shared_with_partner, created_at)"
+      )
+      .eq("organisation_id", org)
+      .eq("partner_id", partnerId)
+      .gte("due_date", period.from)
+      .lte("due_date", period.to)
+      .order("due_date"),
+    supabase
+      .from("activations")
+      .select("id, title, activation_date, status, activation_steps(done_at)")
+      .eq("organisation_id", org)
+      .eq("partner_id", partnerId)
+      .gte("activation_date", period.from)
+      .lte("activation_date", period.to)
+      .neq("status", "cancelled")
+      .order("activation_date"),
+    supabase.from("allocations").select("id, kind, label, season, total").eq("organisation_id", org).eq("partner_id", partnerId),
+    supabase
+      .from("allocation_requests")
+      .select("allocation_id, quantity, status, created_at")
+      .eq("organisation_id", org)
+      .eq("partner_id", partnerId),
+    supabase
+      .from("assets")
+      .select("id", { count: "exact", head: true })
+      .eq("organisation_id", org)
+      .eq("partner_id", partnerId)
+      .eq("lifecycle", "live"),
+  ])
+  if (!partnerRes.data) return null
+
   const deliverables: ReportDeliverable[] = []
   for (const o of obligationsRes.data ?? []) {
     const rawProof = ((o.proof ?? []) as { shared_with_partner: boolean | null }[]).filter(

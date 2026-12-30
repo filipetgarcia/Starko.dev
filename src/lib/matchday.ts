@@ -97,6 +97,7 @@ export async function pullDeliverables(org: string, fixtureId: string) {
     supabase.from("match_content").select("id, screen_id, source_id, obligation_id, title").eq("fixture_id", fixtureId),
   ])
   const linked = new Set((items ?? []).map((i) => i.obligation_id).filter(Boolean))
+  const inserts: Record<string, unknown>[] = []
   let added = 0
   let position = items?.length ?? 0
   for (const o of obligations ?? []) {
@@ -113,7 +114,7 @@ export async function pullDeliverables(org: string, fixtureId: string) {
       await supabase.from("match_content").update({ obligation_id: o.id }).eq("id", carried.id)
       carried.obligation_id = o.id
     } else {
-      await supabase.from("match_content").insert({
+      inserts.push({
         organisation_id: org,
         fixture_id: fixtureId,
         screen_id: screen.id,
@@ -127,6 +128,8 @@ export async function pullDeliverables(org: string, fixtureId: string) {
       added++
     }
   }
+  // All new lines in one request.
+  if (inserts.length) await supabase.from("match_content").insert(inserts)
   return added
 }
 

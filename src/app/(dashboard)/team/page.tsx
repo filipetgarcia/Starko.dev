@@ -33,13 +33,13 @@ export default async function TeamPage() {
     supabase.from("memberships").select("user_id, role, display_name, created_at").eq("organisation_id", org).order("created_at"),
     supabase.from("invites").select("email, role, display_name, invited_by, created_at").eq("organisation_id", org).order("created_at"),
   ])
+  // One lookup for everyone's email, rather than one per person.
   const emails = new Map<string, string>()
-  await Promise.all(
-    (members ?? []).map(async (m) => {
-      const { data } = await supabase.auth.admin.getUserById(m.user_id)
-      if (data.user?.email) emails.set(m.user_id, data.user.email)
-    })
-  )
+  if (members?.length) {
+    const { data } = await supabase.auth.admin.listUsers({ perPage: 1000 })
+    const ids = new Set(members.map((m) => m.user_id))
+    for (const u of data?.users ?? []) if (ids.has(u.id) && u.email) emails.set(u.id, u.email)
+  }
   const canManage = atLeast(workspace.role, "admin")
   const isOwner = workspace.role === "owner"
 
