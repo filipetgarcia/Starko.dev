@@ -78,6 +78,9 @@ export default async function FixturesPage() {
               {f.obligations.length} deliverables · {f.activations.length} activations
             </span>
             {open > 0 ? <Badge variant="secondary">{open} open</Badge> : f.obligations.length ? <Badge variant="outline">All delivered</Badge> : null}
+            <Link href={`/fixtures/${f.id}`} className="text-xs font-medium text-primary hover:underline">
+              Sheet
+            </Link>
             <span className="text-xs text-muted-foreground group-open:hidden">Edit</span>
           </summary>
           <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-4">
@@ -85,6 +88,9 @@ export default async function FixturesPage() {
               <FixtureFields f={f} />
             </ActionForm>
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+              <Link href={`/fixtures/${f.id}`} className={buttonVariants({ size: "sm" })}>
+                Matchday sheet
+              </Link>
               <Link href={`/obligations?fixture=${f.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                 Deliverables for this match
               </Link>

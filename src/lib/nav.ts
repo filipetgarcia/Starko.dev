@@ -55,7 +55,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "League",
     items: [
-      { title: "Matchday packs", href: "/matchday-packs", icon: Package },
+      { title: "Matchday setup", href: "/matchday-packs", icon: Package },
       { title: "Compliance", href: "/compliance", icon: ClipboardCheck },
     ],
   },
