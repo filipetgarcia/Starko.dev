@@ -57,7 +57,7 @@ export async function getPartnerHealth(org: string, partnerId?: string): Promise
       .not("partner_id", "is", null),
     supabase.from("contracts").select("partner_id, ends_on").eq("organisation_id", org).eq("status", "active").gte("ends_on", today),
     supabase.from("deals").select("partner_id, kind, stage").eq("organisation_id", org).eq("kind", "renewal").not("partner_id", "is", null),
-    supabase.from("upload_links").select("partner_id").eq("organisation_id", org).eq("status", "active"),
+    supabase.from("upload_links").select("partner_id").eq("organisation_id", org).neq("status", "revoked").gt("expires_at", new Date().toISOString()),
   ])
 
   const progress = seasonProgress(today)
@@ -111,7 +111,8 @@ export async function getPartnerHealth(org: string, partnerId?: string): Promise
     }
 
     // Tickets and hospitality: unused benefits are the classic sign a partner has stopped caring.
-    const allocs = (allocations.data ?? []).filter((a) => a.partner_id === id && a.total > 0)
+    // Only seats count here: unused parking or player appearances say little about how a partner feels.
+    const allocs = (allocations.data ?? []).filter((a) => a.partner_id === id && a.total > 0 && (a.kind === "tickets" || a.kind === "hospitality"))
     const total = allocs.reduce((n, a) => n + a.total, 0)
     const used = allocs.reduce(
       (n, a) => n + (a.allocation_requests ?? []).filter((r) => r.status !== "declined").reduce((m, r) => m + r.quantity, 0),
@@ -122,7 +123,7 @@ export async function getPartnerHealth(org: string, partnerId?: string): Promise
       const share = used / total
       if (share < progress * 0.4) {
         score -= 15
-        reasons.push({ text: `Only ${used} of ${total} tickets used, ${Math.round(progress * 100)}% into the season`, tone: "bad" })
+        reasons.push({ text: `Only ${used} of ${total} tickets and seats used, ${Math.round(progress * 100)}% into the season`, tone: "bad" })
       } else if (share >= progress * 0.8) reasons.push({ text: `Using their tickets (${used} of ${total})`, tone: "good" })
     }
 
