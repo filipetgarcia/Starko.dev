@@ -16,7 +16,7 @@ export default async function SettingsPage() {
   const workspace = await getWorkspace()
   const { data: org } = await createAdminClient()
     .from("organisations")
-    .select("name, currency, guest_cutoff_hours, timezone, sport")
+    .select("name, currency, guest_cutoff_hours, timezone, sport, ai_enabled, news_enabled")
     .eq("id", workspace.organisation!.id)
     .single()
   const canEdit = atLeast(workspace.role, "admin")
@@ -63,6 +63,25 @@ export default async function SettingsPage() {
               <Field label="Guest names close (hours before the start)" hint="After this, partners can't change guest names in their hub. Your team still can.">
                 <input name="guest_cutoff_hours" type="number" min={0} max={336} defaultValue={org?.guest_cutoff_hours ?? 48} className={inputClass} />
               </Field>
+            </div>
+            <div className="flex flex-col gap-3 border-t pt-4">
+              <p className="text-sm font-medium">Outside services</p>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="ai_enabled" defaultChecked={org?.ai_enabled !== false} className="mt-0.5" />
+                <span>
+                  Use AI for the inbox, proposal drafts and news summaries
+                  <span className="block text-xs text-muted-foreground">
+                    Sends the email text, partner names and package details involved to Anthropic. When off, Starko uses simple built-in rules instead.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="news_enabled" defaultChecked={org?.news_enabled !== false} className="mt-0.5" />
+                <span>
+                  Check the news for partners and prospects every day
+                  <span className="block text-xs text-muted-foreground">Searches Google News for the company names you choose to watch.</span>
+                </span>
+              </label>
             </div>
           </fieldset>
         </ActionForm>

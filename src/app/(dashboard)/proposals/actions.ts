@@ -8,6 +8,7 @@ import { logActivity } from "@/lib/activity"
 import { addDays, todayIso } from "@/lib/format"
 import { isoDate, str } from "@/lib/form-values"
 import { parseMoney } from "@/lib/money"
+import { aiKeyFor } from "@/lib/ai-settings"
 import { addDefaultClauses } from "@/lib/clauses"
 import { addYears, rightsFromLines } from "@/lib/contract-from-proposal"
 import { draftIntro, loadProposal, totals } from "@/lib/proposals"
@@ -54,6 +55,7 @@ async function introFor(org: string, club: string, who: string, proposalId: stri
     lines: lines.map((l) => `${l.quantity} × ${l.description}${l.times > 1 ? ` ${l.unit_label ?? `× ${l.times}`}` : ""}`),
     news: (news ?? []).map((n) => n.title),
     from: who,
+    aiKey: await aiKeyFor(org),
   })
 }
 

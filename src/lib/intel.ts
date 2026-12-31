@@ -2,6 +2,7 @@
 // News comes from Google News search results (RSS). Claude classifies items when ANTHROPIC_API_KEY is set;
 // otherwise keyword rules do it, so the feature works without a key.
 
+import { clubSwitches } from "@/lib/ai-settings"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 export type Signal = "funding" | "expansion" | "leadership" | "sponsorship" | "results" | "award" | "risk" | "other"
@@ -109,8 +110,7 @@ export function classifyByRules(title: string, isPartner: boolean) {
 
 type Classified = { signal: Signal; summary: string | null; suggested_action: string; relevant: boolean }
 
-async function classifyWithClaude(company: Company, items: NewsItem[], clubName: string): Promise<Classified[] | null> {
-  const key = process.env.ANTHROPIC_API_KEY
+async function classifyWithClaude(company: Company, items: NewsItem[], clubName: string, key: string | null): Promise<Classified[] | null> {
   if (!key || !items.length) return null
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -160,6 +160,9 @@ async function classifyWithClaude(company: Company, items: NewsItem[], clubName:
 
 // Checks the news for the companies looked at least recently. Returns how many new items were found.
 export async function refreshIntel(org: string, opts: { limit?: number; partnerId?: string; prospectId?: string } = {}) {
+  const switches = await clubSwitches(org)
+  if (!switches.news) return { checked: 0, found: 0, errors: [] as string[] }
+  const aiKey = switches.ai ? (process.env.ANTHROPIC_API_KEY ?? null) : null
   const supabase = createAdminClient()
   const limit = opts.limit ?? 12
   const [{ data: orgRow }, partnersRes, prospectsRes] = await Promise.all([
@@ -204,7 +207,7 @@ export async function refreshIntel(org: string, opts: { limit?: number; partnerI
             .eq("organisation_id", org)
             .in("url", news.map((n) => n.url).length ? news.map((n) => n.url) : ["-"])
           const fresh = news.filter((n) => !(seen ?? []).some((s) => s.url === n.url))
-          const classified = (await classifyWithClaude(company, fresh, orgRow?.name ?? "the club")) ?? fresh.map((n) => classifyByRules(n.title, company.isPartner))
+          const classified = (await classifyWithClaude(company, fresh, orgRow?.name ?? "the club", aiKey)) ?? fresh.map((n) => classifyByRules(n.title, company.isPartner))
           const rows = fresh
             .map((n, idx) => ({ n, c: classified[idx] }))
             .filter(({ c: cl }) => cl.relevant)

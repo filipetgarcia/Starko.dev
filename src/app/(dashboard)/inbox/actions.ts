@@ -5,6 +5,7 @@ import { after } from "next/server"
 import { redirect } from "next/navigation"
 
 import { analyseEmail, type InboxContext } from "@/lib/ai"
+import { aiKeyFor } from "@/lib/ai-settings"
 import { getAllocations } from "@/lib/partners"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getActionWorkspace } from "@/lib/workspace"
@@ -114,7 +115,7 @@ async function runAnalysis(orgId: string, orgName: string, messageId: string) {
     partners,
     fixtures: fixtures.map((f) => ({ opponent: f.opponent, date: f.kickoff.slice(0, 10) })),
     partnerContext,
-  })
+  }, await aiKeyFor(orgId))
 
   const partner = partners.find((p) => p.name === analysis.partner_name) ?? sender ?? null
   const validDate = (d?: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null)

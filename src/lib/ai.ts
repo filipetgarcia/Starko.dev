@@ -1,5 +1,5 @@
 // Turns an incoming email into a summary, suggested actions and a draft reply.
-// Uses Claude when ANTHROPIC_API_KEY is set; otherwise falls back to simple rules so the demo still works.
+// Uses Claude when ANTHROPIC_API_KEY is set and the club allows AI; otherwise falls back to simple rules so the demo still works.
 
 export type InboxContext = {
   clubName: string
@@ -84,9 +84,9 @@ ${
 
 export async function analyseEmail(
   email: { from_name: string | null; from_email: string; subject: string; body: string },
-  ctx: InboxContext
+  ctx: InboxContext,
+  key: string | null
 ): Promise<EmailAnalysis> {
-  const key = process.env.ANTHROPIC_API_KEY
   if (!key) return ruleBased(email, ctx)
 
   const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5"

@@ -102,6 +102,7 @@ export async function draftIntro(input: {
   lines: string[]
   news: string[]
   from: string
+  aiKey: string | null
 }): Promise<string> {
   const first = input.contactName?.split(" ")[0]
   const template = [
@@ -122,7 +123,7 @@ export async function draftIntro(input: {
     .filter((l, i, a) => !(l === "" && a[i - 1] === ""))
     .join("\n")
 
-  const key = process.env.ANTHROPIC_API_KEY
+  const key = input.aiKey
   if (!key) return template
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "cn"
 import { fmtDateTime, fmtDay } from "@/lib/format"
 import { CATEGORY_LABELS } from "@/lib/inbox-labels"
+import { clubSwitches } from "@/lib/ai-settings"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 import { addMessage, processAll, setActionStatus } from "./actions"
@@ -57,7 +58,8 @@ export default async function InboxPage() {
     partners: { name: string } | null
   }[]
   const unprocessed = messages.filter((m) => m.status === "new").length
-  const aiOn = Boolean(process.env.ANTHROPIC_API_KEY)
+  const hasKey = Boolean(process.env.ANTHROPIC_API_KEY)
+  const aiOn = hasKey && (await clubSwitches(workspace.organisation!.id)).ai
 
   return (
     <div className="flex flex-col gap-6">
@@ -76,7 +78,11 @@ export default async function InboxPage() {
       />
       {!aiOn && (
         <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
-          Running on built-in rules. Add <code>ANTHROPIC_API_KEY</code> to your environment to use Claude for summaries, actions and drafts.
+          {hasKey ? (
+            <>Running on built-in rules: AI is switched off in Settings.</>
+          ) : (
+            <>Running on built-in rules. Add <code>ANTHROPIC_API_KEY</code> to your environment to use Claude for summaries, actions and drafts.</>
+          )}
         </p>
       )}
 
