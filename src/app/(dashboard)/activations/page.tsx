@@ -10,6 +10,7 @@ import { addDays, fmtDay, plural, relativeDue, todayIso } from "@/lib/format"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 import { createActivation } from "./actions"
+import { requestTz } from "@/lib/tz"
 
 export const metadata: Metadata = { title: "Activations" }
 
@@ -72,7 +73,7 @@ export default async function ActivationsPage({ searchParams }: PageProps<"/acti
                   <Link href={`/activations/${a.id}`} className="flex items-center gap-4 px-4 py-3 hover:bg-muted/50">
                     <div className="w-14 shrink-0 text-center">
                       <p className="text-xs uppercase text-muted-foreground">
-                        {new Date(a.activation_date).toLocaleDateString("en-GB", { month: "short", timeZone: "Europe/London" })}
+                        {new Date(a.activation_date).toLocaleDateString("en-GB", { month: "short", timeZone: requestTz() })}
                       </p>
                       <p className="text-xl font-semibold tabular-nums">{new Date(a.activation_date).getUTCDate()}</p>
                     </div>

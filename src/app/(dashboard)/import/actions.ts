@@ -17,6 +17,7 @@ import {
 } from "@/lib/import-values"
 import { syncOrgContracts } from "@/lib/contracts"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { dayIn } from "@/lib/tz"
 import { getActionWorkspace } from "@/lib/workspace"
 
 export type ImportInput = {
@@ -44,8 +45,6 @@ export type ImportResult = {
 type Admin = ReturnType<typeof createAdminClient>
 const key = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ")
 
-const londonDay = (iso: string) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(iso))
 
 async function partnerIndex(supabase: Admin, org: string) {
   const { data } = await supabase.from("partners").select("id, name").eq("organisation_id", org)
@@ -54,6 +53,7 @@ async function partnerIndex(supabase: Admin, org: string) {
 
 export async function runImport(input: ImportInput): Promise<ImportResult> {
   const w = await getActionWorkspace()
+  const tz = w.organisation?.timezone ?? "Europe/London"
   const org = w.organisation!.id
   const spec = IMPORT_SPECS[input.kind]
   const base: ImportResult = { ok: false, message: "", total: 0, ready: 0, skipped: 0, imported: 0, newPartners: [], problems: [] }
@@ -124,7 +124,7 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
 
   if (input.kind === "fixtures") {
     const { data: existing } = await supabase.from("fixtures").select("opponent, kickoff").eq("organisation_id", org)
-    const have = new Set((existing ?? []).map((f) => `${key(f.opponent)}|${londonDay(f.kickoff)}`))
+    const have = new Set((existing ?? []).map((f) => `${key(f.opponent)}|${dayIn(f.kickoff, tz)}`))
     rows.forEach((r, i) => {
       if (!r.opponent) return skip(i, "No opponent.")
       const day = parseDate(r.date)
@@ -139,7 +139,7 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
       inserts.push({
         opponent: r.opponent.slice(0, 120),
         competition: r.competition || null,
-        kickoff: ukLocalToIso(`${day}T${time}`),
+        kickoff: ukLocalToIso(`${day}T${time}`, tz),
         is_home: home,
       })
     })
@@ -152,7 +152,7 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
     ])
     const fixturesByDay = new Map<string, { id: string; opponent: string }[]>()
     for (const f of fixtures ?? []) {
-      const d = londonDay(f.kickoff)
+      const d = dayIn(f.kickoff, tz)
       fixturesByDay.set(d, [...(fixturesByDay.get(d) ?? []), { id: f.id, opponent: f.opponent }])
     }
     const have = new Set((existing ?? []).map((o) => `${o.partner_id ?? ""}|${key(o.title)}|${o.due_date}`))

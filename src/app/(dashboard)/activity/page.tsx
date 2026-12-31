@@ -6,6 +6,7 @@ import { ENTITY_LABELS } from "@/lib/activity"
 import { fmtDateTime } from "@/lib/format"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
+import { requestTz } from "@/lib/tz"
 
 export const metadata: Metadata = { title: "Activity log" }
 
@@ -54,7 +55,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/activit
   // Grouped by day, so it reads like a diary.
   const days = new Map<string, Row[]>()
   for (const r of rows) {
-    const d = new Date(r.created_at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" })
+    const d = new Date(r.created_at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: requestTz() })
     days.set(d, [...(days.get(d) ?? []), r])
   }
 

@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin"
+import { requestTz } from "@/lib/tz"
 
 const PLACEMENT_LABELS: Record<string, string> = {
   led: "LED boards",
@@ -74,7 +75,7 @@ export async function getOverview(organisationId: string) {
   const dueThisWeekPartners = new Set(dueThisWeek.map((o) => o.partner_id).filter(Boolean)).size
   const matchDay = nextFixture ? nextFixture.kickoff.slice(0, 10) : null
   const matchDayName = nextFixture
-    ? new Date(nextFixture.kickoff).toLocaleDateString("en-GB", { weekday: "long", timeZone: "Europe/London" })
+    ? new Date(nextFixture.kickoff).toLocaleDateString("en-GB", { weekday: "long", timeZone: requestTz() })
     : null
   const dueBeforeMatch = matchDay ? dueThisWeek.filter((o) => o.due_date < matchDay).length : 0
 

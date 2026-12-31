@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { ActionForm, Field } from "@/components/action-form"
 import { PageHeader, Section, inputClass, selectClass } from "@/components/page-header"
 import { CURRENCIES, CURRENCY_LABELS, formatMoney } from "@/lib/money"
+import { TIMEZONES } from "@/lib/tz"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { atLeast, getWorkspace } from "@/lib/workspace"
 
@@ -14,7 +15,7 @@ export default async function SettingsPage() {
   const workspace = await getWorkspace()
   const { data: org } = await createAdminClient()
     .from("organisations")
-    .select("name, currency, guest_cutoff_hours")
+    .select("name, currency, guest_cutoff_hours, timezone")
     .eq("id", workspace.organisation!.id)
     .single()
   const canEdit = atLeast(workspace.role, "admin")
@@ -34,6 +35,15 @@ export default async function SettingsPage() {
                   {CURRENCIES.map((c) => (
                     <option key={c} value={c}>
                       {CURRENCY_LABELS[c]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Time zone" hint="Kick-off times, deadlines and emails use it">
+                <select name="timezone" defaultValue={org?.timezone ?? "Europe/London"} className={selectClass}>
+                  {TIMEZONES.map(([z, label]) => (
+                    <option key={z} value={z}>
+                      {label}
                     </option>
                   ))}
                 </select>

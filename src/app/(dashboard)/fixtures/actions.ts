@@ -14,22 +14,24 @@ async function orgId() {
   return id
 }
 
+const clubTz = async () => (await getActionWorkspace()).organisation?.timezone ?? "Europe/London"
+
 function refresh() {
   for (const p of ["/fixtures", "/obligations", "/overview", "/activations", "/partners"]) revalidatePath(p)
 }
 
-function read(formData: FormData) {
+function read(formData: FormData, tz: string) {
   return {
     opponent: str(formData, "opponent", 120),
     competition: optStr(formData, "competition", 80),
-    kickoff: ukDateTime(formData, "kickoff"),
+    kickoff: ukDateTime(formData, "kickoff", tz),
     is_home: formData.get("is_home") !== "away",
   }
 }
 
 export async function createFixture(_prev: FormState, formData: FormData): Promise<FormState> {
   const org = await orgId()
-  const row = read(formData)
+  const row = read(formData, await clubTz())
   if (!row.opponent) return { ok: false, message: "Who's the opponent?" }
   if (!row.kickoff) return { ok: false, message: "Set the date and kick-off time." }
   const { error } = await createAdminClient()
@@ -47,7 +49,7 @@ export async function createFixture(_prev: FormState, formData: FormData): Promi
 
 export async function updateFixture(fixtureId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const org = await orgId()
-  const row = read(formData)
+  const row = read(formData, await clubTz())
   if (!row.opponent || !row.kickoff) return { ok: false, message: "A match needs an opponent and a kick-off time." }
   const { data, error } = await createAdminClient()
     .from("fixtures")

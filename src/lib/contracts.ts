@@ -1,4 +1,5 @@
 import { seasonOf } from "@/lib/reports"
+import { dayIn } from "@/lib/tz"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 export type Cadence = "per_home_match" | "per_match" | "per_month" | "per_season" | "once"
@@ -48,7 +49,8 @@ export type Right = {
 export const RIGHT_COLUMNS =
   "id, contract_id, kind, title, cadence, quantity, competition, placement, source, requires_asset, due_date, inventory_item_id, units, allocation_kind, unit_value, position"
 
-export const londonDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(iso))
+// The match day in the club's own time zone (a late kickoff in one zone can be the next day in UTC).
+export const londonDay = (iso: string, tz = "Europe/London") => dayIn(iso, tz)
 
 function monthEnds(from: string, to: string) {
   const out: string[] = []
@@ -75,13 +77,12 @@ export type SyncResult = { created: number; updated: number; removed: number; al
 export async function syncContract(org: string, contractId: string): Promise<SyncResult> {
   const supabase = createAdminClient()
   const result: SyncResult = { created: 0, updated: 0, removed: 0, allocations: 0 }
-  const { data: contract } = await supabase
-    .from("contracts")
-    .select("id, partner_id, starts_on, ends_on, status, track_from")
-    .eq("id", contractId)
-    .eq("organisation_id", org)
-    .maybeSingle()
+  const [{ data: contract }, { data: orgRow }] = await Promise.all([
+    supabase.from("contracts").select("id, partner_id, starts_on, ends_on, status, track_from").eq("id", contractId).eq("organisation_id", org).maybeSingle(),
+    supabase.from("organisations").select("timezone").eq("id", org).single(),
+  ])
   if (!contract) return result
+  const tz = orgRow?.timezone ?? "Europe/London"
 
   const { data: rightsData } = await supabase.from("contract_rights").select(RIGHT_COLUMNS).eq("contract_id", contractId)
   const rights = (rightsData ?? []) as Right[]
@@ -113,7 +114,7 @@ export async function syncContract(org: string, contractId: string): Promise<Syn
 
   type Existing = { id: string; contract_right_id: string; fixture_id: string | null; due_date: string; status: string; title: string; placement: string | null; requires_asset: boolean; source: string; proof: { id: string }[] }
   const existing = (existingData ?? []) as Existing[]
-  const fixturesInRange = (fixtures ?? []).map((f) => ({ ...f, day: londonDay(f.kickoff) }))
+  const fixturesInRange = (fixtures ?? []).map((f) => ({ ...f, day: londonDay(f.kickoff, tz) }))
   const inserts: Record<string, unknown>[] = []
   const deletes: string[] = []
   const updates: { id: string; values: Record<string, unknown> }[] = []

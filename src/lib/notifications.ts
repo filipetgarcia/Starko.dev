@@ -1,6 +1,7 @@
 import { addDays, fmtDate, fmtDay, plural, todayIso } from "@/lib/format"
 import { refreshIntel } from "@/lib/intel"
 import { formatMoney } from "@/lib/money"
+import { setRequestTz } from "@/lib/tz"
 import { ensureRenewals } from "@/lib/pipeline"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getUploadItems } from "@/lib/upload-links"
@@ -360,6 +361,8 @@ export async function sendStaffDigest(org: string, recipients: string[], kind: "
 
 // The daily run, for one organisation. Only does what the club has switched on.
 export async function runDaily(org: string) {
+  const { data: orgTz } = await createAdminClient().from("organisations").select("timezone").eq("id", org).single()
+  setRequestTz(orgTz?.timezone)
   // News and renewals first, so the morning email includes them.
   const [intel, renewals] = await Promise.all([
     refreshIntel(org, { limit: 25 }).catch(() => ({ checked: 0, found: 0, errors: ["failed"] })),

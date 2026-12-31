@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 import { createUploadLink, revokeUploadLink } from "./actions"
+import { requestTz } from "@/lib/tz"
 
 export const metadata: Metadata = { title: "Partner hubs" }
 
@@ -23,7 +24,7 @@ type LinkRow = {
 }
 
 const dateFmt = (d: string) =>
-  new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" })
+  new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: requestTz() })
 
 export default async function UploadLinksPage() {
   const workspace = await getWorkspace()

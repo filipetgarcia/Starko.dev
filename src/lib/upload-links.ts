@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin"
+import { setRequestTz } from "@/lib/tz"
 
 export type UploadLinkContext = {
   link: { id: string; token: string; status: string; expires_at: string; partner_id: string; organisation_id: string }
@@ -31,7 +32,7 @@ export async function getLinkContext(
   const supabase = createAdminClient()
   const { data, error } = await supabase
     .from("upload_links")
-    .select("id, token, status, expires_at, partner_id, organisation_id, partners(id, name), organisations(id, name)")
+    .select("id, token, status, expires_at, partner_id, organisation_id, partners(id, name), organisations(id, name, timezone)")
     .eq("token", token)
     .maybeSingle()
 
@@ -42,8 +43,10 @@ export async function getLinkContext(
 
   const { partners, organisations, ...link } = data as typeof data & {
     partners: { id: string; name: string }
-    organisations: { id: string; name: string }
+    organisations: { id: string; name: string; timezone: string }
   }
+  // The partner hub shows dates in the club's time zone.
+  setRequestTz(organisations.timezone)
   return { ok: true, ctx: { link, partner: partners, organisation: organisations } }
 }
 
