@@ -44,7 +44,8 @@ export function buildSchedule(contract: { starts_on: string; ends_on: string; an
   const step = FREQUENCIES[frequency].months
   if (step === 0) return [{ due_date: firstDue, amount: total }]
   const dates: string[] = []
-  for (let d = firstDue; d <= contract.ends_on && dates.length < 240; d = addMonths(d, step)) dates.push(d)
+  // Each date counts from the first, so a schedule from the 31st doesn't drift to the 30th after a short month.
+  for (let i = 0, d = firstDue; d <= contract.ends_on && dates.length < 240; i++, d = addMonths(firstDue, step * i)) dates.push(d)
   if (!dates.length) dates.push(firstDue)
   const each = Math.floor((total / dates.length) * 100) / 100
   return dates.map((due_date, i) => ({ due_date, amount: i === dates.length - 1 ? Math.round((total - each * (dates.length - 1)) * 100) / 100 : each }))

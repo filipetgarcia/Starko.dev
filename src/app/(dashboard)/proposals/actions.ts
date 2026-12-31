@@ -9,6 +9,7 @@ import { addDays, todayIso } from "@/lib/format"
 import { isoDate, str } from "@/lib/form-values"
 import { parseMoney } from "@/lib/money"
 import { addDefaultClauses } from "@/lib/clauses"
+import { addYears, rightsFromLines } from "@/lib/contract-from-proposal"
 import { draftIntro, loadProposal, totals } from "@/lib/proposals"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getRates } from "@/lib/valuation"
@@ -197,20 +198,6 @@ export async function deleteProposal(proposalId: string, _prev: FormState, fd: F
 
 // Turns a proposal into a draft contract: the partner (created from the prospect if needed),
 // one right per package line, and the club's standard clauses. Nothing is generated until it's signed.
-const ALLOCATION_WORDS: [RegExp, string][] = [
-  [/ticket|seat/i, "tickets"],
-  [/hospitality|box|lounge|table|suite/i, "hospitality"],
-  [/park/i, "parking"],
-  [/experience|visit|mascot|meet|tour/i, "experience"],
-]
-
-function addYears(iso: string, years: number) {
-  const d = new Date(`${iso}T00:00:00Z`)
-  d.setUTCFullYear(d.getUTCFullYear() + years)
-  d.setUTCDate(d.getUTCDate() - 1)
-  return d.toISOString().slice(0, 10)
-}
-
 export async function draftContract(proposalId: string, _prev: FormState, fd: FormData): Promise<FormState> {
   const { org, who } = await ctx()
   const loaded = await loadProposal({ org, id: proposalId })
@@ -266,55 +253,7 @@ export async function draftContract(proposalId: string, _prev: FormState, fd: Fo
     .single()
   if (error || !contract) return { ok: false, message: "Couldn't create the contract. Try again." }
 
-  const factor = 1 - Number(p.discount_pct) / 100
-  const rights = lines.map((l, i) => {
-    const each = Math.round(Number(l.unit_price) * factor * 100) / 100
-    // Hospitality from inventory (boxes, tables) is used on matches the partner picks, so it becomes an allocation.
-    if (l.inventory_item_id && l.placement !== "hospitality") {
-      return {
-        organisation_id: org,
-        contract_id: contract.id,
-        kind: "deliverable",
-        title: l.quantity > 1 ? `${l.quantity} × ${l.description}` : l.description,
-        cadence: l.times > 1 ? "per_home_match" : "per_season",
-        quantity: 1,
-        placement: l.placement,
-        requires_asset: true,
-        inventory_item_id: l.inventory_item_id,
-        units: l.quantity,
-        unit_value: each * l.quantity,
-        position: i,
-      }
-    }
-    const kind = ALLOCATION_WORDS.find(([re]) => re.test(l.description))?.[1] ?? (l.placement === "hospitality" ? "hospitality" : null)
-    if (kind) {
-      return {
-        organisation_id: org,
-        contract_id: contract.id,
-        kind: "allocation",
-        title: l.description,
-        cadence: "per_season",
-        quantity: Math.min(1000, l.quantity * l.times),
-        placement: kind === "hospitality" ? "hospitality" : null,
-        requires_asset: false,
-        allocation_kind: kind,
-        unit_value: each,
-        position: i,
-      }
-    }
-    return {
-      organisation_id: org,
-      contract_id: contract.id,
-      kind: "deliverable",
-      title: l.quantity > 1 ? `${l.quantity} × ${l.description}` : l.description,
-      cadence: l.times > 1 ? "per_home_match" : "per_season",
-      quantity: 1,
-      placement: l.placement ?? "other",
-      requires_asset: false,
-      unit_value: each * l.quantity,
-      position: i,
-    }
-  })
+  const rights = rightsFromLines(lines, p.discount_pct).map((r) => ({ ...r, organisation_id: org, contract_id: contract.id }))
   await supabase.from("contract_rights").insert(rights)
   const clauses = await addDefaultClauses(org, contract.id)
   await supabase.from("proposals").update({ contract_id: contract.id, updated_at: new Date().toISOString() }).eq("id", p.id)
