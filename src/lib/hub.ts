@@ -1,4 +1,5 @@
 import { ASSET_COLUMNS, getAllocationRequests, getAllocations, withUrls, type AssetRecord } from "@/lib/partners"
+import { getPartnerGuestRequests } from "@/lib/hospitality"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { withProofUrls } from "@/lib/storage"
 import { getUploadItems, type UploadLinkContext } from "@/lib/upload-links"
@@ -17,7 +18,7 @@ export async function getHubData(ctx: UploadLinkContext) {
   const org = ctx.organisation.id
   const partnerId = ctx.partner.id
 
-  const [partnerRes, assetsRes, fixturesRes, proofRes, stepsRes, items, allocations, requests] = await Promise.all([
+  const [partnerRes, assetsRes, fixturesRes, proofRes, stepsRes, items, allocations, requests, guestRequests, orgRes] = await Promise.all([
     supabase.from("partners").select("name, tier, contact_name, contract_end").eq("id", partnerId).single(),
     supabase
       .from("assets")
@@ -52,6 +53,8 @@ export async function getHubData(ctx: UploadLinkContext) {
     getUploadItems(ctx),
     getAllocations(org, partnerId),
     getAllocationRequests(org, partnerId),
+    getPartnerGuestRequests(org, partnerId),
+    supabase.from("organisations").select("guest_cutoff_hours").eq("id", org).single(),
   ])
   const error = partnerRes.error ?? assetsRes.error ?? fixturesRes.error ?? proofRes.error ?? stepsRes.error
   if (error) throw new Error(error.message)
@@ -87,5 +90,7 @@ export async function getHubData(ctx: UploadLinkContext) {
     items,
     allocations,
     requests,
+    guestRequests,
+    guestCutoffHours: orgRes.data?.guest_cutoff_hours ?? 48,
   }
 }

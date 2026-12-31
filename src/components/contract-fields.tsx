@@ -1,5 +1,6 @@
 import { Field } from "@/components/action-form"
 import { inputClass, selectClass, textareaClass } from "@/components/page-header"
+import { currencySymbol } from "@/lib/money"
 import { CADENCE_LABELS, PLACEMENT_LABELS, type Cadence, type Right } from "@/lib/contracts"
 
 export type ContractValues = {
@@ -17,11 +18,13 @@ export function ContractFields({
   partners,
   today,
   defaultPartner,
+  currency = "GBP",
 }: {
   c?: ContractValues
   partners?: { id: string; name: string }[]
   today: string
   defaultPartner?: string
+  currency?: string
 }) {
   return (
     <>
@@ -51,7 +54,7 @@ export function ContractFields({
         <Field label="Ends">
           <input name="ends_on" type="date" required defaultValue={c?.ends_on} className={inputClass} />
         </Field>
-        <Field label="Value per year (£)" hint="Optional. Only your team sees it.">
+        <Field label={`Value per year (${currencySymbol(currency)})`} hint="Optional. Only your team sees it.">
           <input name="annual_value" inputMode="decimal" defaultValue={c?.annual_value ?? ""} className={inputClass} />
         </Field>
         <Field label="Status">

@@ -62,7 +62,7 @@ export const IMPORT_SPECS: Record<ImportKind, ImportSpec> = {
     fields: [
       { key: "partner", label: "Partner", hint: "Blank for league items with no partner", aliases: ["partner", "partner name", "sponsor", "brand", "company", "account"] },
       { key: "title", label: "Deliverable", required: true, aliases: ["deliverable", "asset", "item", "title", "description", "right", "benefit", "inventory", "what"] },
-      { key: "placement", label: "Placement", hint: "LED, in-bowl, concourse, social, hospitality, print or other", aliases: ["placement", "channel", "location", "where", "category", "type", "media"] },
+      { key: "placement", label: "Placement", hint: "LED, in-bowl, concourse, boards, ice/pitch, kit, naming, broadcast, social, hospitality, print or other", aliases: ["placement", "channel", "location", "where", "category", "type", "media"] },
       { key: "match_date", label: "Match date", hint: "Links it to that match in Fixtures", aliases: ["match date", "fixture date", "match", "fixture", "game date", "game"] },
       { key: "due_date", label: "Due date", hint: "Blank means the match date", aliases: ["due", "due date", "deadline", "date", "delivery date", "by"] },
       { key: "source", label: "Contract or league", hint: "Blank means contract", aliases: ["source", "contract or league", "origin", "obligation type"] },

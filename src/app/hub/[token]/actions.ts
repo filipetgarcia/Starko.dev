@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import type { ConfirmInput, ConfirmResult, PrepareResult } from "@/components/file-uploader"
 import type { LinkFormState } from "@/components/link-form"
 import { recordAsset, recordLinkAsset } from "@/lib/assets"
+import { cutoffFor, parseGuestLines } from "@/lib/hospitality"
 import { getAllocations } from "@/lib/partners"
 import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
 import { safeFileName, signedUploadUrl } from "@/lib/storage"
@@ -181,4 +182,74 @@ export async function addHubLink(
   refresh(token, ctx.partner.id)
   const base = result.replaced ? "New version received. The club can see it now." : "Link received. Thank you."
   return { ok: true, message: result.warning ? `${base} ${result.warning}` : base }
+}
+
+// ── Guest names ─────────────────────────────────────────────
+
+async function guestRequest(ctx: NonNullable<Awaited<ReturnType<typeof ctxFor>>>, requestId: string) {
+  const supabase = createAdminClient()
+  const [{ data: req }, { data: org }] = await Promise.all([
+    supabase
+      .from("allocation_requests")
+      .select("id, quantity, status, fixture_id, fixtures(kickoff), allocations(guests_per_unit), guests(id)")
+      .eq("id", requestId)
+      .eq("organisation_id", ctx.organisation.id)
+      .eq("partner_id", ctx.partner.id)
+      .maybeSingle(),
+    supabase.from("organisations").select("guest_cutoff_hours").eq("id", ctx.organisation.id).single(),
+  ])
+  if (!req || !req.fixture_id || req.status === "declined") return { error: "That booking isn't available." as const }
+  const kickoff = (req.fixtures as unknown as { kickoff: string } | null)?.kickoff
+  if (kickoff && cutoffFor(kickoff, org?.guest_cutoff_hours ?? 48) < new Date())
+    return { error: `Names for this match are closed. Please contact ${ctx.organisation.name} for changes.` as const }
+  return { req }
+}
+
+export async function addHubGuests(token: string, requestId: string, _prev: HubFormState, formData: FormData): Promise<HubFormState> {
+  const ctx = await ctxFor(token)
+  if (!ctx) return { ok: false, message: "This hub link is no longer active." }
+  const found = await guestRequest(ctx, requestId)
+  if ("error" in found) return { ok: false, message: found.error! }
+  const { req } = found
+  const lines = parseGuestLines(String(formData.get("names") ?? "").slice(0, 5000))
+  if (!lines.length) return { ok: false, message: "Add at least one name." }
+  const places = req.quantity * ((req.allocations as unknown as { guests_per_unit: number } | null)?.guests_per_unit ?? 1)
+  const free = places - (req.guests as unknown[]).length
+  if (lines.length > free)
+    return { ok: false, message: free > 0 ? `You have ${free} ${free === 1 ? "place" : "places"} left on this booking.` : "Every place on this booking is named. Remove someone first." }
+  const { error } = await createAdminClient().from("guests").insert(
+    lines.map((g) => ({
+      organisation_id: ctx.organisation.id,
+      request_id: req.id,
+      partner_id: ctx.partner.id,
+      fixture_id: req.fixture_id,
+      name: g.name,
+      email: g.email,
+      dietary: g.dietary,
+      added_by: "partner",
+    }))
+  )
+  if (error) return { ok: false, message: "Couldn't save the names. Please try again." }
+  refresh(token, ctx.partner.id)
+  revalidatePath("/hospitality")
+  return { ok: true, message: `Added ${lines.length} ${lines.length === 1 ? "guest" : "guests"}.` }
+}
+
+export async function removeHubGuest(token: string, guestId: string) {
+  const ctx = await ctxFor(token)
+  if (!ctx) return
+  const supabase = createAdminClient()
+  const { data: guest } = await supabase
+    .from("guests")
+    .select("id, request_id")
+    .eq("id", guestId)
+    .eq("organisation_id", ctx.organisation.id)
+    .eq("partner_id", ctx.partner.id)
+    .maybeSingle()
+  if (!guest) return
+  const found = await guestRequest(ctx, guest.request_id)
+  if ("error" in found) return
+  await supabase.from("guests").delete().eq("id", guestId)
+  refresh(token, ctx.partner.id)
+  revalidatePath("/hospitality")
 }

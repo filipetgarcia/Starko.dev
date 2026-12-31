@@ -73,6 +73,11 @@ export function parseEmail(raw: string): string | null | false {
 }
 
 const PLACEMENT_WORDS: [string, string[]][] = [
+  ["surface", ["in-ice", "in ice", "ice logo", "ice surface", "on ice", "centre circle", "pitch logo", "court logo", "floor logo"]],
+  ["boards", ["dasher", "rink board", "static board", "banner", "perimeter static"]],
+  ["kit", ["kit", "shirt", "jersey", "helmet", "sleeve", "shorts", "dres"]],
+  ["naming", ["naming", "title partner", "stand name", "arena name"]],
+  ["broadcast", ["broadcast", "stream", "tv spot", "replay", "highlights"]],
   ["led", ["led", "pitchside", "perimeter", "boards", "advertising boards", "digital boards"]],
   ["in_bowl", ["in bowl", "in-bowl", "inbowl", "big screen", "scoreboard", "screen", "jumbotron"]],
   ["concourse", ["concourse", "tv", "screens concourse", "kiosk"]],

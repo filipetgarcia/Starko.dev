@@ -13,10 +13,11 @@ import {
   STAGES,
   companyName,
   ensureRenewals,
-  money,
+  money as formatMoney,
   stageChance,
   type Deal,
 } from "@/lib/pipeline"
+import { currencySymbol } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 
@@ -42,6 +43,8 @@ export default async function PipelinePage({ searchParams }: PageProps<"/pipelin
   ])
   const deals = (data ?? []) as unknown as Deal[]
   const today = todayIso()
+  const currency = workspace.organisation!.currency
+  const money = (n: number | null | undefined) => formatMoney(n, currency)
   const open = deals.filter((d) => OPEN_STAGES.includes(d.stage))
   const value = open.reduce((n, d) => n + Number(d.annual_value ?? 0), 0)
   const weighted = open.reduce((n, d) => n + (Number(d.annual_value ?? 0) * stageChance(d.stage)) / 100, 0)
@@ -173,7 +176,7 @@ export default async function PipelinePage({ searchParams }: PageProps<"/pipelin
             <Field label="Deal name">
               <input name="title" placeholder="e.g. Shirt sleeve 2027–29" className={inputClass} />
             </Field>
-            <Field label="Value per year (£)">
+            <Field label={`Value per year (${currencySymbol(currency)})`}>
               <input name="annual_value" inputMode="decimal" className={inputClass} />
             </Field>
             <Field label="Expected to close">

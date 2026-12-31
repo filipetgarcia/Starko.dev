@@ -16,6 +16,8 @@ import { fmtDate, fmtDay, plural, relativeDue } from "@/lib/format"
 import { KIND_LABELS, getPartnerDetail } from "@/lib/partners"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { ALL_ACCEPTED } from "@/lib/specs"
+import { HealthCard } from "@/components/health-card"
+import { getPartnerHealth } from "@/lib/health"
 import { getWorkspace } from "@/lib/workspace"
 import {
   addAllocation,
@@ -38,12 +40,16 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
   const workspace = await getWorkspace()
   const detail = await getPartnerDetail(workspace.organisation!.id, id)
   if (!detail) notFound()
-  const { data: contracts } = await createAdminClient()
-    .from("contracts")
-    .select("id, title, starts_on, ends_on, status, contract_rights(id)")
-    .eq("organisation_id", workspace.organisation!.id)
-    .eq("partner_id", id)
-    .order("ends_on", { ascending: false })
+  const [{ data: contracts }, healthMap] = await Promise.all([
+    createAdminClient()
+      .from("contracts")
+      .select("id, title, starts_on, ends_on, status, contract_rights(id)")
+      .eq("organisation_id", workspace.organisation!.id)
+      .eq("partner_id", id)
+      .order("ends_on", { ascending: false }),
+    getPartnerHealth(workspace.organisation!.id, id),
+  ])
+  const health = healthMap.get(id)
 
   const { partner, assets, allocations, requests, obligations, proof, activations, hubToken } = detail
   const live = assets.filter((a) => a.lifecycle !== "archived")
@@ -119,6 +125,8 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
         />
         <Stat label="Proof queried" value={queried.length} detail={`${proof.filter((p) => p.partner_status === "approved").length} signed off`} />
       </div>
+
+      {health && <HealthCard h={health} />}
 
       <Section
         title="Asset library"
@@ -232,6 +240,15 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
             </select>
             <input name="label" required placeholder="e.g. Matchday tickets" className={inputClass} />
             <input name="total" required type="number" min={0} placeholder="Total" className={`${inputClass} sm:w-24`} />
+            <input
+              name="guests_per_unit"
+              type="number"
+              min={1}
+              max={100}
+              placeholder="Guests each"
+              title="For boxes or tables: how many guests one unit holds"
+              className={`${inputClass} sm:w-28`}
+            />
             <Button type="submit" variant="outline" size="sm" className="h-8">
               Add
             </Button>

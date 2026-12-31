@@ -7,8 +7,11 @@ import { ActionForm, Field } from "@/components/action-form"
 import { Empty, PageHeader, Section, Stat, inputClass, selectClass, textareaClass } from "@/components/page-header"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { fmtDate, fmtDateTime, relativeDue, todayIso } from "@/lib/format"
+import { HealthCard } from "@/components/health-card"
+import { getPartnerHealth } from "@/lib/health"
 import { SIGNAL_LABELS, SIGNAL_STYLE, type Signal } from "@/lib/intel"
-import { DEAL_COLUMNS, KIND_LABELS, OPEN_STAGES, STAGES, companyName, deliveryRecord, money, stageChance, type Deal } from "@/lib/pipeline"
+import { DEAL_COLUMNS, KIND_LABELS, OPEN_STAGES, STAGES, companyName, deliveryRecord, money as formatMoney, stageChance, type Deal } from "@/lib/pipeline"
+import { currencySymbol } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 
@@ -46,8 +49,11 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
       : Promise.resolve({ data: null }),
     deal.partner_id ? deliveryRecord(org, deal.partner_id) : Promise.resolve(null),
   ])
+  const health = deal.partner_id ? (await getPartnerHealth(org, deal.partner_id)).get(deal.partner_id) : undefined
 
   const today = todayIso()
+  const currency = workspace.organisation!.currency
+  const money = (n: number | null | undefined) => formatMoney(n, currency)
   const isOpen = OPEN_STAGES.includes(deal.stage)
   const name = companyName(deal)
 
@@ -187,6 +193,7 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
         </div>
 
         <div className="flex flex-col gap-6">
+          {health && <HealthCard h={health} />}
           {record && (
             <Section title="Delivery record" description="What you've delivered for them so far. Lead with this in a renewal conversation.">
               {record.due ? (
@@ -282,7 +289,7 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
                   <option value="renewal">Renewal</option>
                 </select>
               </Field>
-              <Field label="Value per year (£)">
+              <Field label={`Value per year (${currencySymbol(currency)})`}>
                 <input name="annual_value" inputMode="decimal" defaultValue={deal.annual_value ?? ""} className={inputClass} />
               </Field>
               <Field label="Expected to close">

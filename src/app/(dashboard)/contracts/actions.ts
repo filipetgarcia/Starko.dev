@@ -6,10 +6,11 @@ import { redirect } from "next/navigation"
 import type { FormState } from "@/components/action-form"
 import { describeSync, syncContract, syncOrgContracts } from "@/lib/contracts"
 import { isoDate, optStr, str } from "@/lib/form-values"
+import { parseMoney } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getActionWorkspace } from "@/lib/workspace"
 
-const PLACEMENTS = new Set(["led", "in_bowl", "concourse", "social", "hospitality", "print", "other"])
+const PLACEMENTS = new Set(["led", "in_bowl", "concourse", "boards", "surface", "kit", "naming", "broadcast", "social", "hospitality", "print", "other"])
 const CADENCES = new Set(["per_home_match", "per_match", "per_month", "per_season", "once"])
 const ALLOCATION_KINDS = new Set(["tickets", "hospitality", "parking", "experience", "other"])
 const STATUSES = new Set(["draft", "active", "ended"])
@@ -47,8 +48,7 @@ async function clearGenerated(orgId: string, rightIds: string[]) {
 function readContract(fd: FormData) {
   const starts = isoDate(fd, "starts_on")
   const ends = isoDate(fd, "ends_on")
-  const valueRaw = str(fd, "annual_value", 20).replace(/[£,\s]/g, "")
-  const value = valueRaw ? Number(valueRaw) : null
+  const value = parseMoney(str(fd, "annual_value", 30))
   if (!str(fd, "title", 160)) return { error: "Give the contract a name, e.g. Principal partnership 2026–28." }
   if (!starts || !ends) return { error: "Set the start and end dates." }
   if (ends < starts) return { error: "The end date is before the start date." }

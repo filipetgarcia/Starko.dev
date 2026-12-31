@@ -12,6 +12,7 @@ import {
   Bell,
   FolderOpen,
   Handshake,
+  Wine,
   KanbanSquare,
   Newspaper,
   LayoutDashboard,
@@ -50,6 +51,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { title: "Contracts", href: "/contracts", icon: FileSignature },
       { title: "Inventory", href: "/inventory", icon: Boxes },
+      { title: "Hospitality", href: "/hospitality", icon: Wine },
     ],
   },
   {

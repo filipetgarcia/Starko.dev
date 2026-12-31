@@ -90,8 +90,9 @@ export async function addAllocation(formData: FormData) {
   const label = String(formData.get("label") ?? "").trim()
   const total = Number(formData.get("total"))
   const kind = String(formData.get("kind") ?? "tickets")
+  const perUnit = Math.min(100, Math.max(1, Math.round(Number(formData.get("guests_per_unit")) || 1)))
   if (!label || !Number.isFinite(total) || total < 0 || !(await ownsPartner(org, partnerId))) return
-  await createAdminClient().from("allocations").insert({ organisation_id: org, partner_id: partnerId, label, total, kind })
+  await createAdminClient().from("allocations").insert({ organisation_id: org, partner_id: partnerId, label, total, kind, guests_per_unit: perUnit })
   refresh(partnerId)
 }
 

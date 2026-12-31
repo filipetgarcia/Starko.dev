@@ -1,7 +1,19 @@
 // Artwork requirements per placement, used to check partner uploads automatically.
 // These are demo specs; a real club would set its own per board, screen and channel.
 
-export type Placement = "led" | "in_bowl" | "concourse" | "social" | "hospitality" | "print" | "other"
+export type Placement =
+  | "led"
+  | "in_bowl"
+  | "concourse"
+  | "boards"
+  | "surface"
+  | "kit"
+  | "naming"
+  | "broadcast"
+  | "social"
+  | "hospitality"
+  | "print"
+  | "other"
 
 type Spec = {
   label: string
@@ -37,6 +49,33 @@ export const PLACEMENT_SPECS: Record<Placement, Spec> = {
   },
   concourse: {
     label: "Concourse screens",
+    description: "MP4 or image · at least 1920 × 1080",
+    accepts: [...IMAGE, ...VIDEO],
+    minWidth: 1920,
+    minHeight: 1080,
+  },
+  boards: {
+    label: "Perimeter / dasher boards",
+    description: "Print-ready PDF or vector artwork, or a high-resolution image",
+    accepts: [...PDF, ...IMAGE],
+  },
+  surface: {
+    label: "Ice or pitch logos",
+    description: "Vector PDF, or a high-resolution PNG",
+    accepts: [...PDF, ...IMAGE],
+  },
+  kit: {
+    label: "Kit and shirt",
+    description: "Vector PDF, or a high-resolution PNG",
+    accepts: [...PDF, ...IMAGE],
+  },
+  naming: {
+    label: "Naming rights",
+    description: "Logo pack: vector PDF or high-resolution PNG",
+    accepts: [...PDF, ...IMAGE],
+  },
+  broadcast: {
+    label: "Broadcast and streaming",
     description: "MP4 or image · at least 1920 × 1080",
     accepts: [...IMAGE, ...VIDEO],
     minWidth: 1920,

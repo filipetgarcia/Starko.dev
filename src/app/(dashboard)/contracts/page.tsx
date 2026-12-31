@@ -7,6 +7,7 @@ import { ContractFields } from "@/components/contract-fields"
 import { Empty, PageHeader, Section, Stat } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { addDays, fmtDate, todayIso } from "@/lib/format"
+import { formatMoney } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 
@@ -14,7 +15,6 @@ import { createContract, syncAll } from "./actions"
 
 export const metadata: Metadata = { title: "Contracts" }
 
-const money = (n: number) => new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 }).format(n)
 
 const STATUS: Record<string, string> = { active: "Active", draft: "Draft", ended: "Ended" }
 
@@ -34,6 +34,8 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
   ])
 
   const today = todayIso()
+  const currency = workspace.organisation!.currency
+  const money = (n: number) => formatMoney(n, currency)
   const progress = new Map<string, { total: number; done: number }>()
   for (const o of obligations ?? []) {
     const id = (o.contract_rights as unknown as { contract_id: string }).contract_id
@@ -103,7 +105,7 @@ export default async function ContractsPage({ searchParams }: PageProps<"/contra
       <Section title="Add a contract" description="Then add the rights it includes: LED, screens, social posts, tickets and so on.">
         {partners?.length ? (
           <ActionForm action={createContract} submitLabel="Add contract">
-            <ContractFields partners={partners} today={today} defaultPartner={typeof partner === "string" ? partner : undefined} />
+            <ContractFields partners={partners} today={today} defaultPartner={typeof partner === "string" ? partner : undefined} currency={currency} />
           </ActionForm>
         ) : (
           <p className="text-sm text-muted-foreground">Add a partner first.</p>

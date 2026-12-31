@@ -8,7 +8,7 @@ import { DEFAULT_CHECKLIST, DEFAULT_SCREENS, DEFAULT_SOURCES, getSetup } from "@
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getActionWorkspace } from "@/lib/workspace"
 
-const PLACEMENTS = new Set(["led", "in_bowl", "concourse", "social", "hospitality", "print", "other"])
+const PLACEMENTS = new Set(["led", "in_bowl", "concourse", "boards", "surface", "kit", "naming", "broadcast", "social", "hospitality", "print", "other"])
 const KINDS = new Set(["league", "agency", "partner", "in_house", "advertiser", "club", "other"])
 
 async function org() {

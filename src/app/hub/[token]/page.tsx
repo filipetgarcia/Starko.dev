@@ -8,12 +8,14 @@ import { LinkForm } from "@/components/link-form"
 import { Empty, Section, Stat, textareaClass } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { fmtDate, fmtDay, plural, todayIso } from "@/lib/format"
+import { fmtDate, fmtDateTime, fmtDay, plural, todayIso } from "@/lib/format"
 import { getHubData } from "@/lib/hub"
 import { ALL_ACCEPTED, specFor } from "@/lib/specs"
 import { getLinkContext, type UploadItem } from "@/lib/upload-links"
 import { UploadItemForm } from "../../u/[token]/upload-item"
-import { addHubLink, completePartnerStep, confirmHubUpload, prepareHubUpload, requestAllocation, reviewProof } from "./actions"
+import { cutoffFor } from "@/lib/hospitality"
+import { addHubGuests, addHubLink, completePartnerStep, confirmHubUpload, prepareHubUpload, removeHubGuest, requestAllocation, reviewProof } from "./actions"
+import { GuestForm } from "./guest-form"
 import { RequestForm } from "./request-form"
 
 export const metadata: Metadata = { title: "Partner hub", robots: { index: false, follow: false } }
@@ -34,6 +36,7 @@ const NAV = [
   ["artwork", "Artwork"],
   ["assets", "Your assets"],
   ["tickets", "Tickets & hospitality"],
+  ["guests", "Guests"],
   ["proof", "Proof"],
 ] as const
 
@@ -252,6 +255,57 @@ async function HubContent({ params }: { params: PageProps<"/hub/[token]">["param
             )}
           </Section>
         </div>
+
+        {data.guestRequests.length > 0 && (
+          <div id="guests" className="scroll-mt-4">
+            <Section title="Your guests" description="Add the names of everyone coming, and any dietary needs, so they're on the list at the door." flush>
+              <ul className="divide-y">
+                {data.guestRequests.map((r) => {
+                  const cutoff = cutoffFor(r.fixtures.kickoff, data.guestCutoffHours)
+                  const open = cutoff > new Date()
+                  const left = r.places - r.guests.length
+                  return (
+                    <li key={r.id} className="px-4 py-3">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="text-sm font-medium">
+                          vs {r.fixtures.opponent} · {fmtDay(r.fixtures.kickoff)}
+                          <span className="font-normal text-muted-foreground">
+                            {" "}
+                            · {r.quantity} × {r.allocations?.label ?? "tickets"}
+                          </span>
+                        </p>
+                        <Badge variant={left > 0 && open ? "secondary" : "outline"}>
+                          {r.guests.length} of {r.places} named
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {open ? `Names close ${fmtDateTime(cutoff.toISOString())}` : `Names closed. Contact ${ctx.organisation.name} for changes.`}
+                      </p>
+                      {r.guests.length > 0 && (
+                        <ul className="mt-2 flex flex-wrap gap-1.5">
+                          {r.guests.map((g) => (
+                            <li key={g.id} className="flex items-center gap-1 rounded-full border bg-background py-0.5 pr-1 pl-2.5 text-xs">
+                              {g.name}
+                              {g.dietary && <span className="text-amber-700">· {g.dietary}</span>}
+                              {open && (
+                                <form action={removeHubGuest.bind(null, token, g.id)}>
+                                  <button type="submit" aria-label={`Remove ${g.name}`} className="rounded-full px-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+                                    ×
+                                  </button>
+                                </form>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {open && left > 0 && <GuestForm action={addHubGuests.bind(null, token, r.id)} left={left} />}
+                    </li>
+                  )
+                })}
+              </ul>
+            </Section>
+          </div>
+        )}
 
         <div id="proof" className="scroll-mt-4">
           <Section title="Proof of delivery" description="Photos, playout logs and reports for what the club delivered. Sign off, or tell us if something's not right." flush>

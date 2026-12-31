@@ -5,6 +5,7 @@ import { redirect } from "next/navigation"
 
 import type { FormState } from "@/components/action-form"
 import { email as readEmail, isoDate, optStr, str } from "@/lib/form-values"
+import { parseMoney } from "@/lib/money"
 import { refreshIntel } from "@/lib/intel"
 import { OPEN_STAGES, stageLabel, type Stage } from "@/lib/pipeline"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -26,10 +27,8 @@ function refresh(dealId?: string) {
 }
 
 function readValue(fd: FormData) {
-  const raw = str(fd, "annual_value", 20).replace(/[£,\s]/g, "")
-  if (!raw) return { value: null as number | null }
-  const n = Number(raw)
-  return Number.isFinite(n) && n >= 0 ? { value: n } : { error: "The value should be a number, e.g. 15000." }
+  const n = parseMoney(str(fd, "annual_value", 30))
+  return n === null || Number.isFinite(n) ? { value: n } : { error: "The value should be a number, e.g. 15000." }
 }
 
 async function log(org: string, dealId: string, kind: string, body: string, who: string | null) {

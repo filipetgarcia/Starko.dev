@@ -19,10 +19,7 @@ export const stageChance = (s: Stage) => STAGES.find((x) => x.key === s)?.chance
 
 export const KIND_LABELS: Record<DealKind, string> = { new: "New business", renewal: "Renewal", upsell: "Upsell" }
 
-export const money = (n: number | null | undefined) =>
-  n === null || n === undefined
-    ? "–"
-    : new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 }).format(Number(n))
+export { formatMoney as money } from "@/lib/money"
 
 export type Deal = {
   id: string

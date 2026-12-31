@@ -7,6 +7,8 @@ import { Empty, PageHeader } from "@/components/page-header"
 import { PartnerFields } from "@/components/partner-fields"
 import { Badge } from "@/components/ui/badge"
 import { fmtDate, initials, plural, relativeDue } from "@/lib/format"
+import { HealthBadge } from "@/components/health-card"
+import { getPartnerHealth } from "@/lib/health"
 import { getPartnerList } from "@/lib/partners"
 import { getWorkspace } from "@/lib/workspace"
 import { createPartner } from "./actions"
@@ -15,13 +17,15 @@ export const metadata: Metadata = { title: "Partners" }
 
 export default async function PartnersPage() {
   const workspace = await getWorkspace()
-  const partners = await getPartnerList(workspace.organisation!.id)
+  const [partners, health] = await Promise.all([getPartnerList(workspace.organisation!.id), getPartnerHealth(workspace.organisation!.id)])
+  const atRisk = partners.filter((p) => health.get(p.id)?.band === "at_risk").length
+  const watch = partners.filter((p) => health.get(p.id)?.band === "watch").length
 
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Partners"
-        description="Every partner, what's live for them, what they're owed and what's coming up."
+        description={`Every partner, what's live for them, what they're owed and what's coming up.${atRisk || watch ? ` ${atRisk} at risk, ${watch} to watch.` : ""}`}
       />
 
       <details className="rounded-xl border bg-card" open={partners.length === 0}>
@@ -63,6 +67,7 @@ export default async function PartnersPage() {
                     ? `${p.nextActivation.title} · ${relativeDue(p.nextActivation.activation_date)}`
                     : "No activation planned"}
                 </div>
+                {health.get(p.id) && <HealthBadge h={health.get(p.id)!} />}
                 {p.openObligations > 0 ? (
                   <Badge variant="secondary" className="tabular-nums">
                     {p.openObligations} open

@@ -33,7 +33,7 @@ export type Workspace = {
   // "demo": no login, everyone sees the demo club. "required": sign-in and an invite needed.
   authMode: "demo" | "required"
   signedIn: boolean
-  organisation: { id: string; name: string; slug: string } | null
+  organisation: { id: string; name: string; slug: string; currency: string } | null
 }
 
 export const authRequired = () => process.env.AUTH_MODE === "required"
@@ -50,7 +50,7 @@ async function loadDemo(): Promise<Workspace> {
   if (organisation === undefined) {
     const { data, error } = await createAdminClient()
       .from("organisations")
-      .select("id, name, slug")
+      .select("id, name, slug, currency")
       .eq("slug", DEMO_SLUG)
       .maybeSingle()
     if (error) throw new Error(error.message)
@@ -83,7 +83,7 @@ async function loadSignedIn(): Promise<Workspace> {
   const admin = createAdminClient()
   let { data: memberships } = await admin
     .from("memberships")
-    .select("role, display_name, organisations(id, name, slug)")
+    .select("role, display_name, organisations(id, name, slug, currency)")
     .eq("user_id", user.id)
     .order("created_at")
 
@@ -103,7 +103,7 @@ async function loadSignedIn(): Promise<Workspace> {
       await admin.from("invites").delete().ilike("email", user.email)
       ;({ data: memberships } = await admin
         .from("memberships")
-        .select("role, display_name, organisations(id, name, slug)")
+        .select("role, display_name, organisations(id, name, slug, currency)")
         .eq("user_id", user.id)
         .order("created_at"))
     }

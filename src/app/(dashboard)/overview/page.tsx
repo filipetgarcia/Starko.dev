@@ -6,6 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 
+import { HealthBadge } from "@/components/health-card"
+import { getPartnerHealth } from "@/lib/health"
 import { getOverview } from "@/lib/overview"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { todayIso } from "@/lib/format"
@@ -17,7 +19,7 @@ export default async function OverviewPage() {
   const workspace = await getWorkspace()
   const orgId = workspace.organisation!.id
   const supabase = createAdminClient()
-  const [{ stats: s, partners }, inboxRes, requestsRes, stepsRes, queriedRes] = await Promise.all([
+  const [{ stats: s, partners }, inboxRes, requestsRes, stepsRes, queriedRes, health] = await Promise.all([
     getOverview(orgId),
     supabase.from("inbox_messages").select("id", { count: "exact", head: true }).eq("organisation_id", orgId).neq("status", "done"),
     supabase.from("allocation_requests").select("id", { count: "exact", head: true }).eq("organisation_id", orgId).eq("status", "requested"),
@@ -29,7 +31,12 @@ export default async function OverviewPage() {
       .lt("due_date", todayIso())
       .in("activations.status", ["planned", "in_progress"]),
     supabase.from("proof").select("id", { count: "exact", head: true }).eq("organisation_id", orgId).eq("partner_status", "queried"),
+    getPartnerHealth(orgId),
   ])
+  const needsAttention = partners
+    .map((p) => ({ ...p, h: health.get(p.id) }))
+    .filter((p) => p.h && (p.h.band === "at_risk" || p.h.band === "watch"))
+    .sort((a, b) => a.h!.score - b.h!.score)
   const today = [
     { label: "Emails to deal with", value: inboxRes.count ?? 0, href: "/inbox" },
     { label: "Ticket requests to confirm", value: requestsRes.count ?? 0, href: "/partners" },
@@ -83,6 +90,32 @@ export default async function OverviewPage() {
         ))}
       </div>
 
+      {needsAttention.length > 0 && (
+        <Card className="border shadow-none ring-0">
+          <CardHeader>
+            <CardTitle>Partners to look after</CardTitle>
+            <CardDescription>Early warnings, worst first. Fix these before renewal talks start.</CardDescription>
+          </CardHeader>
+          <CardContent className="px-0">
+            <ul className="divide-y border-t">
+              {needsAttention.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/partners/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{p.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {p.h!.reasons.filter((r) => r.tone === "bad").slice(0, 2).map((r) => r.text).join(" · ")}
+                      </p>
+                    </div>
+                    <HealthBadge h={p.h!} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
       <Card className="border shadow-none ring-0">
         <CardHeader>
           <CardTitle>Partners</CardTitle>
@@ -103,6 +136,7 @@ export default async function OverviewPage() {
                 <div className="hidden text-right text-xs text-muted-foreground sm:block">
                   {sponsor.delivered} delivered
                 </div>
+                {health.get(sponsor.id) && <HealthBadge h={health.get(sponsor.id)!} showScore={false} />}
                 {sponsor.open > 0 ? (
                   <Badge variant="secondary" className="tabular-nums">
                     {sponsor.open} open

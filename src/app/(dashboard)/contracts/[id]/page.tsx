@@ -9,6 +9,7 @@ import { Empty, PageHeader, Section, Stat } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { describeRight, PLACEMENT_LABELS, RIGHT_COLUMNS, type Right } from "@/lib/contracts"
 import { fmtDate, todayIso } from "@/lib/format"
+import { formatMoney } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 
@@ -16,13 +17,13 @@ import { addRight, deleteContract, deleteRight, syncNow, updateContract, updateR
 
 export const metadata: Metadata = { title: "Contract" }
 
-const money = (n: number) => new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 }).format(n)
 const longDate = (iso: string) => `${fmtDate(iso)} ${iso.slice(0, 4)}`
 
 export default async function ContractPage({ params }: PageProps<"/contracts/[id]">) {
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
   const workspace = await getWorkspace()
+  const money = (n: number) => formatMoney(n, workspace.organisation!.currency)
   const org = workspace.organisation!.id
   const supabase = createAdminClient()
   const { data: contract } = await supabase
@@ -173,7 +174,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-muted-foreground hover:text-foreground">Edit contract details</summary>
         <div className="flex flex-col gap-6 border-t px-4 py-4">
           <ActionForm action={updateContract.bind(null, id)}>
-            <ContractFields c={contract} today={today} />
+            <ContractFields c={contract} today={today} currency={workspace.organisation!.currency} />
           </ActionForm>
           <div className="border-t pt-4">
             <p className="text-sm font-medium">Delete this contract</p>
