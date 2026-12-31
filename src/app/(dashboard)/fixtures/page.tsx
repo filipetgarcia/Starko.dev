@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 
+import { terms } from "@/lib/sport"
 import { ActionForm, Field } from "@/components/action-form"
 import { Empty, PageHeader, Section, inputClass, selectClass } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
@@ -36,7 +37,7 @@ function FixtureFields({ f }: { f?: Fixture }) {
       <Field label="Competition">
         <input name="competition" defaultValue={f?.competition ?? ""} placeholder="League, Cup…" className={inputClass} />
       </Field>
-      <Field label={`Kick-off (${zoneName()})`}>
+      <Field label={`${terms().kickoff} (${zoneName()})`}>
         <input name="kickoff" type="datetime-local" required defaultValue={f ? toUkInput(f.kickoff) : undefined} className={inputClass} />
       </Field>
       <Field label="Venue">
@@ -106,12 +107,12 @@ export default async function FixturesPage() {
             </ActionForm>
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
               <Link href={`/fixtures/${f.id}`} className={buttonVariants({ size: "sm" })}>
-                Matchday sheet
+                {terms().matchday} sheet
               </Link>
               <Link href={`/obligations?fixture=${f.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                Deliverables for this match
+                Deliverables for this {terms().match}
               </Link>
-              <ActionForm action={deleteFixture.bind(null, f.id)} submitLabel="Delete match" variant="outline" className="flex items-center gap-2">
+              <ActionForm action={deleteFixture.bind(null, f.id)} submitLabel={`Delete ${terms().match}`} variant="outline" className="flex items-center gap-2">
                 {null}
               </ActionForm>
             </div>
@@ -123,21 +124,21 @@ export default async function FixturesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Fixtures" description={`Every match, and the deliverables and activations tied to it. Times are in ${zoneName()}.`} />
+      <PageHeader title="Fixtures" description={`Every ${terms().match}, and the deliverables and activations tied to it. Times are in ${zoneName()}.`} />
 
-      <Section title="Add a match">
-        <ActionForm action={createFixture} submitLabel="Add match" resetOnSuccess>
+      <Section title={`Add a ${terms().match}`}>
+        <ActionForm action={createFixture} submitLabel={`Add ${terms().match}`} resetOnSuccess>
           <FixtureFields />
         </ActionForm>
       </Section>
 
-      <Section title="Upcoming" description={`${upcoming.length} matches`} flush>
-        {upcoming.length === 0 && <Empty>No upcoming matches. Add one above.</Empty>}
+      <Section title="Upcoming" description={`${upcoming.length} ${upcoming.length === 1 ? terms().match : terms().matches}`} flush>
+        {upcoming.length === 0 && <Empty>No upcoming {terms().matches}. Add one above.</Empty>}
         <ul className="divide-y">{upcoming.map(row)}</ul>
       </Section>
 
       {past.length > 0 && (
-        <Section title="Played" description={`${past.length} matches`} flush>
+        <Section title="Played" description={`${past.length} ${past.length === 1 ? terms().match : terms().matches}`} flush>
           <ul className="divide-y">{past.map(row)}</ul>
         </Section>
       )}

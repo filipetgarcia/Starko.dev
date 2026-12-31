@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { terms } from "@/lib/sport"
 import { ActionForm, Field } from "@/components/action-form"
 import { Empty, inputClass, PageHeader, Section } from "@/components/page-header"
 import { fmtDateTime } from "@/lib/format"
@@ -136,13 +137,13 @@ export default async function NotificationsPage() {
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" name="fixture_change_alerts" defaultChecked={settings.fixture_change_alerts} className="mt-1" />
               <span>
-                <span className="font-medium">Moved kick-offs: tell the team.</span> The daily-summary list and the ticketing team hear straight away, with what Starko moved.
+                <span className="font-medium">Moved {terms().kickoffs}: tell the team.</span> The daily-summary list and the ticketing team hear straight away, with what Starko moved.
               </span>
             </label>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" name="fixture_change_partners" defaultChecked={settings.fixture_change_partners} className="mt-1" />
               <span>
-                <span className="font-medium">Moved kick-offs: tell affected partners</span> (anyone with tickets, hospitality or deliverables on that match).
+                <span className="font-medium">Moved {terms().kickoffs}: tell affected partners</span> (anyone with tickets, hospitality or deliverables on that match).
               </span>
             </label>
           </fieldset>

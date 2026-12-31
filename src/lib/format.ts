@@ -1,15 +1,15 @@
-import { requestTz } from "@/lib/tz"
+import { requestLocale, requestTz } from "@/lib/tz"
 
 // Dates show in the club's own time zone (set per request), the UK by default.
 
 export const fmtDate = (d: string | Date) =>
-  new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: requestTz() })
+  new Date(d).toLocaleDateString(requestLocale(), { day: "numeric", month: "short", timeZone: requestTz() })
 
 export const fmtDay = (d: string | Date) =>
-  new Date(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: requestTz() })
+  new Date(d).toLocaleDateString(requestLocale(), { weekday: "short", day: "numeric", month: "short", timeZone: requestTz() })
 
 export const fmtDateTime = (d: string | Date) =>
-  new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: requestTz() })
+  new Date(d).toLocaleString(requestLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: requestTz() })
 
 export const todayIso = () => new Date().toISOString().slice(0, 10)
 

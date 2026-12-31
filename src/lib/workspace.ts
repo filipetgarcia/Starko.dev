@@ -1,5 +1,5 @@
 import { cache } from "react"
-import { setRequestTz } from "@/lib/tz"
+import { setRequestSport, setRequestTz } from "@/lib/tz"
 import { connection } from "next/server"
 
 import { initials as toInitials } from "@/lib/format"
@@ -34,7 +34,7 @@ export type Workspace = {
   // "demo": no login, everyone sees the demo club. "required": sign-in and an invite needed.
   authMode: "demo" | "required"
   signedIn: boolean
-  organisation: { id: string; name: string; slug: string; currency: string; timezone: string } | null
+  organisation: { id: string; name: string; slug: string; currency: string; timezone: string; sport?: string } | null
 }
 
 export const authRequired = () => process.env.AUTH_MODE === "required"
@@ -51,7 +51,7 @@ async function loadDemo(): Promise<Workspace> {
   if (organisation === undefined) {
     const { data, error } = await createAdminClient()
       .from("organisations")
-      .select("id, name, slug, currency, timezone")
+      .select("id, name, slug, currency, timezone, sport")
       .eq("slug", DEMO_SLUG)
       .maybeSingle()
     if (error) throw new Error(error.message)
@@ -84,7 +84,7 @@ async function loadSignedIn(): Promise<Workspace> {
   const admin = createAdminClient()
   let { data: memberships } = await admin
     .from("memberships")
-    .select("role, display_name, organisations(id, name, slug, currency, timezone)")
+    .select("role, display_name, organisations(id, name, slug, currency, timezone, sport)")
     .eq("user_id", user.id)
     .order("created_at")
 
@@ -104,7 +104,7 @@ async function loadSignedIn(): Promise<Workspace> {
       await admin.from("invites").delete().ilike("email", user.email)
       ;({ data: memberships } = await admin
         .from("memberships")
-        .select("role, display_name, organisations(id, name, slug, currency, timezone)")
+        .select("role, display_name, organisations(id, name, slug, currency, timezone, sport)")
         .eq("user_id", user.id)
         .order("created_at"))
     }
@@ -133,6 +133,7 @@ export const getWorkspace = cache(async (): Promise<Workspace> => {
   const w = await loadWorkspace()
   // Every date on the page then shows in the club's time zone.
   setRequestTz(w.organisation?.timezone)
+  setRequestSport(w.organisation?.sport)
   return w
 })
 
@@ -144,6 +145,7 @@ export const getActionWorkspace = cache(async (min: Role = "editor"): Promise<Wo
   const w = await loadWorkspace()
   if (!w.signedIn || !w.organisation) throw new PermissionError("Please sign in again.")
   setRequestTz(w.organisation.timezone)
+  setRequestSport(w.organisation.sport)
   if (!atLeast(w.role, min)) {
     throw new PermissionError(
       min === "editor" ? "Your role can view but not change things." : "Only admins can do that."

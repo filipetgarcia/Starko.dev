@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { terms } from "@/lib/sport"
 import { Printer } from "lucide-react"
 
 import { ActionForm } from "@/components/action-form"
@@ -42,9 +43,9 @@ export default async function HospitalityPage({ searchParams }: PageProps<"/hosp
   if (!fixture) {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader title="Hospitality" description="Guest lists for every home match, filled in by partners from their hub." />
+        <PageHeader title="Hospitality" description={`Guest lists for every home ${terms().match}, filled in by partners from their hub.`} />
         <div className="rounded-xl border bg-card">
-          <Empty>No home matches coming up. Add fixtures first.</Empty>
+          <Empty>No home {terms().matches} coming up. Add fixtures first.</Empty>
         </div>
       </div>
     )
@@ -58,7 +59,7 @@ export default async function HospitalityPage({ searchParams }: PageProps<"/hosp
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Hospitality"
-        description="Partners name their guests in their hub. You see one list per match and check people in on the door."
+        description={`Partners name their guests in their hub. You see one list per ${terms().match} and check people in on the door.`}
         actions={
           <Link href={`/print/guests/${fixture.id}`} target="_blank" className={buttonVariants({ variant: "outline", size: "sm" })}>
             <Printer /> Print list
@@ -161,7 +162,7 @@ export default async function HospitalityPage({ searchParams }: PageProps<"/hosp
         ))
       ) : (
         <div className="rounded-xl border bg-card">
-          <Empty>No ticket or hospitality bookings for this match yet.</Empty>
+          <Empty>No ticket or hospitality bookings for this {terms().match} yet.</Empty>
         </div>
       )}
     </div>

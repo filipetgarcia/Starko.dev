@@ -1,5 +1,6 @@
 "use server"
 
+import { isLang } from "@/lib/tz"
 import { revalidatePath } from "next/cache"
 import { after } from "next/server"
 import { redirect } from "next/navigation"
@@ -245,6 +246,7 @@ function readPartner(formData: FormData) {
       name,
       tier: optStr(formData, "tier", 80),
       category: optStr(formData, "category", 80),
+      language: isLang(String(formData.get("language") ?? "")) ? String(formData.get("language")) : "en",
       contact_name: optStr(formData, "contact_name", 120),
       contact_email: mail.ok ? mail.value : null,
       contract_end: isoDate(formData, "contract_end"),

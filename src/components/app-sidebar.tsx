@@ -39,16 +39,19 @@ type AppSidebarProps = {
   initials: string
   roleLabel: string
   canSignOut: boolean
+  matchdayWord?: string
 }
 
-export function AppSidebar({ workspaceName, userName, userEmail, initials, roleLabel, canSignOut }: AppSidebarProps) {
+export function AppSidebar({ workspaceName, userName, userEmail, initials, roleLabel, canSignOut, matchdayWord = "Matchday" }: AppSidebarProps) {
   const pathname = usePathname()
   const [query, setQuery] = React.useState("")
 
   const filteredGroups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) =>
+      items: group.items
+        .map((item) => (item.href === "/matchday-packs" ? { ...item, title: `${matchdayWord} setup` } : item))
+        .filter((item) =>
         item.title.toLowerCase().includes(query.trim().toLowerCase())
       ),
     }))

@@ -152,7 +152,7 @@ export async function getPartnerList(organisationId: string) {
   const [partnersRes, assetsRes, obligationsRes, activationsRes, linksRes, allocations] = await Promise.all([
     supabase
       .from("partners")
-      .select("id, name, tier, category, contact_name, contact_email, contract_end")
+      .select("id, name, tier, category, language, contact_name, contact_email, contract_end")
       .eq("organisation_id", organisationId)
       .order("name"),
     supabase.from("assets").select("partner_id, lifecycle").eq("organisation_id", organisationId),
@@ -195,7 +195,7 @@ export async function getPartnerDetail(organisationId: string, partnerId: string
   const supabase = createAdminClient()
   const { data: partner, error } = await supabase
     .from("partners")
-    .select("id, name, tier, category, contact_name, contact_email, contract_end")
+    .select("id, name, tier, category, language, contact_name, contact_email, contract_end")
     .eq("organisation_id", organisationId)
     .eq("id", partnerId)
     .maybeSingle()

@@ -53,3 +53,41 @@ export function requestTz() {
 
 // The calendar day ("2027-01-23") of an instant, in a zone.
 export const dayIn = (iso: string, tz: string = requestTz()) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(iso))
+
+// ── Language and sport for the current page ───────────────────
+// Partner hubs can show in the partner's language; dates follow it. The club's sport picks the words
+// (kick-off or face-off, pitch or rink). Both are set alongside the time zone and read the same way.
+
+export const LANGUAGES = { en: "English", cs: "Čeština (Czech)", pl: "Polski (Polish)" } as const
+export type Lang = keyof typeof LANGUAGES
+export const isLang = (l: string | null | undefined): l is Lang => !!l && l in LANGUAGES
+const LOCALES: Record<Lang, string> = { en: "en-GB", cs: "cs-CZ", pl: "pl-PL" }
+
+const extra = cache(() => ({ lang: "en" as Lang, sport: "football" }))
+
+export function setRequestLang(lang: string | null | undefined) {
+  try {
+    extra().lang = isLang(lang) ? lang : "en"
+  } catch {}
+}
+export function requestLang(): Lang {
+  try {
+    return extra().lang
+  } catch {
+    return "en"
+  }
+}
+export const requestLocale = () => LOCALES[requestLang()]
+
+export function setRequestSport(sport: string | null | undefined) {
+  try {
+    extra().sport = sport || "football"
+  } catch {}
+}
+export function requestSport() {
+  try {
+    return extra().sport
+  } catch {
+    return "football"
+  }
+}

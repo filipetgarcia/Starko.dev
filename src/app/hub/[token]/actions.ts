@@ -14,12 +14,20 @@ import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
 import { safeFileName, signedUploadUrl } from "@/lib/storage"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getLinkContext } from "@/lib/upload-links"
+import { translate, type Key } from "@/lib/i18n"
+import { isLang } from "@/lib/tz"
 
 export type HubFormState = { ok: boolean; message: string } | null
 
 async function ctxFor(token: string) {
   const result = await getLinkContext(token)
   return result.ok ? result.ctx : null
+}
+
+// Messages in the partner's own language.
+function say(ctx: { partner: { language?: string } } | null, key: Key, vars?: Record<string, string | number>) {
+  const lang = ctx?.partner.language
+  return translate(isLang(lang) ? lang : "en", key, vars)
 }
 
 // Partners act through their hub link, so the log names the partner company.
@@ -38,18 +46,18 @@ function refresh(token: string, partnerId: string) {
 
 export async function requestAllocation(token: string, _prev: HubFormState, formData: FormData): Promise<HubFormState> {
   const ctx = await ctxFor(token)
-  if (!ctx) return { ok: false, message: "This hub link is no longer active." }
+  if (!ctx) return { ok: false, message: say(null, "msg.inactive") }
 
   const allocationId = String(formData.get("allocationId") ?? "")
   const fixtureId = String(formData.get("fixtureId") ?? "") || null
   const quantity = Math.floor(Number(formData.get("quantity")))
   const note = String(formData.get("note") ?? "").trim().slice(0, 500) || null
-  if (!Number.isFinite(quantity) || quantity < 1) return { ok: false, message: "Enter how many you need." }
+  if (!Number.isFinite(quantity) || quantity < 1) return { ok: false, message: say(ctx, "msg.howMany") }
 
   const allocation = (await getAllocations(ctx.organisation.id, ctx.partner.id)).find((a) => a.id === allocationId)
-  if (!allocation) return { ok: false, message: "Choose what you're requesting." }
+  if (!allocation) return { ok: false, message: say(ctx, "msg.chooseWhat") }
   if (quantity > allocation.remaining)
-    return { ok: false, message: `Only ${allocation.remaining} ${allocation.label.toLowerCase()} left this season.` }
+    return { ok: false, message: say(ctx, "msg.onlyLeft", { n: allocation.remaining, label: allocation.label.toLowerCase() }) }
 
   if (fixtureId) {
     const { data: fixture } = await createAdminClient()
@@ -58,7 +66,7 @@ export async function requestAllocation(token: string, _prev: HubFormState, form
       .eq("id", fixtureId)
       .eq("organisation_id", ctx.organisation.id)
       .maybeSingle()
-    if (!fixture) return { ok: false, message: "Choose a match." }
+    if (!fixture) return { ok: false, message: say(ctx, "msg.chooseMatch") }
   }
 
   const { data: created, error } = await createAdminClient()
@@ -76,13 +84,13 @@ export async function requestAllocation(token: string, _prev: HubFormState, form
     })
     .select("id")
     .single()
-  if (error || !created) return { ok: false, message: "Couldn't send the request. Please try again." }
+  if (error || !created) return { ok: false, message: say(ctx, "msg.requestFailed") }
   const orgId = ctx.organisation.id
   after(() => alertNewRequest(orgId, created.id))
   await partnerLog(ctx, "request.created", "request", `Requested ${quantity} × ${allocation.label}${note ? `: "${note}"` : ""}`)
 
   refresh(token, ctx.partner.id)
-  return { ok: true, message: `Requested ${quantity} × ${allocation.label}. ${ctx.organisation.name} will confirm shortly.` }
+  return { ok: true, message: say(ctx, "msg.requested", { n: quantity, label: allocation.label, club: ctx.organisation.name }) }
 }
 
 export async function reviewProof(token: string, formData: FormData) {
@@ -227,16 +235,16 @@ async function guestRequest(ctx: NonNullable<Awaited<ReturnType<typeof ctxFor>>>
 
 export async function addHubGuests(token: string, requestId: string, _prev: HubFormState, formData: FormData): Promise<HubFormState> {
   const ctx = await ctxFor(token)
-  if (!ctx) return { ok: false, message: "This hub link is no longer active." }
+  if (!ctx) return { ok: false, message: say(null, "msg.inactive") }
   const found = await guestRequest(ctx, requestId)
   if ("error" in found) return { ok: false, message: found.error! }
   const { req } = found
   const lines = parseGuestLines(String(formData.get("names") ?? "").slice(0, 5000))
-  if (!lines.length) return { ok: false, message: "Add at least one name." }
+  if (!lines.length) return { ok: false, message: say(ctx, "msg.addName") }
   const places = req.quantity * ((req.allocations as unknown as { guests_per_unit: number } | null)?.guests_per_unit ?? 1)
   const free = places - (req.guests as unknown[]).length
   if (lines.length > free)
-    return { ok: false, message: free > 0 ? `You have ${free} ${free === 1 ? "place" : "places"} left on this booking.` : "Every place on this booking is named. Remove someone first." }
+    return { ok: false, message: free > 0 ? say(ctx, "msg.placesLeft", { n: free }) : say(ctx, "msg.allNamed") }
   const { error } = await createAdminClient().from("guests").insert(
     lines.map((g) => ({
       organisation_id: ctx.organisation.id,
@@ -249,11 +257,11 @@ export async function addHubGuests(token: string, requestId: string, _prev: HubF
       added_by: "partner",
     }))
   )
-  if (error) return { ok: false, message: "Couldn't save the names. Please try again." }
+  if (error) return { ok: false, message: say(ctx, "msg.namesFailed") }
   await partnerLog(ctx, "guest.added", "guest", `Named ${lines.length} ${lines.length === 1 ? "guest" : "guests"}: ${lines.map((l) => l.name).join(", ")}`, req.id)
   refresh(token, ctx.partner.id)
   revalidatePath("/hospitality")
-  return { ok: true, message: `Added ${lines.length} ${lines.length === 1 ? "guest" : "guests"}.` }
+  return { ok: true, message: say(ctx, "msg.guestsAdded", { n: lines.length }) }
 }
 
 export async function removeHubGuest(token: string, guestId: string) {

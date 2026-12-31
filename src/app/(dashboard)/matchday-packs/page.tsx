@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { terms } from "@/lib/sport"
 import { ActionForm, Field } from "@/components/action-form"
 import { Empty, inputClass, PageHeader, Section, selectClass } from "@/components/page-header"
 import { PLACEMENT_LABELS } from "@/lib/contracts"
@@ -86,7 +87,7 @@ export default async function MatchdaySetupPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Matchday setup"
+        title={`${terms().matchday} setup`}
         description="The screens your club runs content on, the groups content comes from, and the checklist every match starts with. Each match's sheet is built from this."
       />
 
@@ -176,7 +177,7 @@ export default async function MatchdaySetupPage() {
         )}
       </Section>
 
-      <Section title="Matchday checklist" description="Copied onto every new matchday sheet. Changes here don't affect sheets already started." flush>
+      <Section title={`${terms().matchday} checklist`} description="Copied onto every new matchday sheet. Changes here don't affect sheets already started." flush>
         {template.length ? (
           <ol className="divide-y">
             {template.map((t, i) => (

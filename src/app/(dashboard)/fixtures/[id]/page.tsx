@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { terms } from "@/lib/sport"
 import { notFound } from "next/navigation"
 import { ArrowLeft, Mail, Printer } from "lucide-react"
 
@@ -123,7 +124,7 @@ export default async function MatchPage({ params }: PageProps<"/fixtures/[id]">)
       <PageHeader
         eyebrow={`${fixture.competition ?? "Match"} · ${fixture.is_home ? "Home" : "Away"} · ${relativeDue(fixture.kickoff.slice(0, 10))}`}
         title={`${fixture.is_home ? "vs" : "at"} ${fixture.opponent}`}
-        description={`${when} · Matchday sponsor: ${partnerName(fixture.matchday_sponsor_id) ?? "none"} · Match ball: ${partnerName(fixture.match_ball_sponsor_id) ?? "none"}`}
+        description={`${when} · ${terms().matchday} sponsor: ${partnerName(fixture.matchday_sponsor_id) ?? "none"} · Match ball: ${partnerName(fixture.match_ball_sponsor_id) ?? "none"}`}
         actions={
           <>
             <Link href={`/obligations?fixture=${id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -140,13 +141,13 @@ export default async function MatchPage({ params }: PageProps<"/fixtures/[id]">)
 
       <details className="rounded-xl border bg-card">
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-muted-foreground hover:text-foreground">
-          Matchday sponsor, match ball sponsor and notes
+          {terms().matchday} sponsor, match ball sponsor and notes
         </summary>
         <div className="border-t px-4 py-4">
           <ActionForm action={saveMatchDetails.bind(null, id)}>
             <div className="flex flex-col gap-2 sm:flex-row">
               {(["matchday_sponsor_id", "match_ball_sponsor_id"] as const).map((k) => (
-                <Field key={k} label={k === "matchday_sponsor_id" ? "Matchday sponsor" : "Match ball sponsor"}>
+                <Field key={k} label={k === "matchday_sponsor_id" ? `${terms().matchday} sponsor` : "Match ball sponsor"}>
                   <select name={k} defaultValue={fixture[k] ?? ""} className={selectClass}>
                     <option value="">None</option>
                     {partners?.map((p) => (
@@ -166,22 +167,22 @@ export default async function MatchPage({ params }: PageProps<"/fixtures/[id]">)
       </details>
 
       {!screens.length ? (
-        <Section title="Matchday sheet">
+        <Section title={`${terms().matchday} sheet`}>
           <p className="text-sm text-muted-foreground">
             Set up your screens first: LED, exterior screen, in-bowl and so on.{" "}
             <Link href="/matchday-packs" className="font-medium text-primary underline-offset-4 hover:underline">
-              Go to matchday setup
+              Go to {terms().matchday.toLowerCase()} setup
             </Link>
           </p>
         </Section>
       ) : !fixture.sheet_started_at ? (
-        <Section title="Matchday sheet" description="What runs on every screen at this match, who it's from, what's new and what's coming off.">
+        <Section title={`${terms().matchday} sheet`} description="What runs on every screen at this match, who it's from, what's new and what's coming off.">
           <div className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
               Starting the sheet copies everything still running from the last match, so you only mark what&apos;s changed. Partner
               deliverables for this match are added automatically, and the checklist starts from your template.
             </p>
-            <ActionForm action={startMatchSheet.bind(null, id)} submitLabel="Start the matchday sheet" className="flex items-center gap-3">
+            <ActionForm action={startMatchSheet.bind(null, id)} submitLabel={`Start the ${terms().matchday.toLowerCase()} sheet`} className="flex items-center gap-3">
               {null}
             </ActionForm>
           </div>
@@ -296,7 +297,7 @@ export default async function MatchPage({ params }: PageProps<"/fixtures/[id]">)
                 })}
               </ul>
             ) : (
-              <Empty>No checklist yet. Add your usual tasks in matchday setup.</Empty>
+              <Empty>No checklist yet. Add your usual tasks in {terms().matchday.toLowerCase()} setup.</Empty>
             )}
             <div className="border-t px-4 py-3">
               <ActionForm action={addChecklistItem.bind(null, id)} submitLabel="Add task" resetOnSuccess className="flex flex-col gap-2 sm:flex-row sm:items-end">

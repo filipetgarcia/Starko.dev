@@ -7,7 +7,15 @@ import { textareaClass } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import type { HubFormState } from "./actions"
 
-export function GuestForm({ action, left }: { action: (prev: HubFormState, fd: FormData) => Promise<HubFormState>; left: number }) {
+export function GuestForm({
+  action,
+  left,
+  labels,
+}: {
+  action: (prev: HubFormState, fd: FormData) => Promise<HubFormState>
+  left: number
+  labels?: { placeholder: string; add: string }
+}) {
   const [state, formAction, pending] = useActionState(action, null)
   const ref = useRef<HTMLFormElement>(null)
   useEffect(() => {
@@ -26,13 +34,13 @@ export function GuestForm({ action, left }: { action: (prev: HubFormState, fd: F
       <textarea
         name="names"
         rows={Math.min(4, left)}
-        placeholder={`${left} ${left === 1 ? "place" : "places"} left. One guest per line, e.g.\nJana Nováková, vegetarian`}
+        placeholder={labels?.placeholder ?? `${left} ${left === 1 ? "place" : "places"} left. One guest per line, e.g.\nJana Nováková, vegetarian`}
         className={textareaClass}
       />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" size="sm" disabled={pending}>
           {pending && <Loader2 className="animate-spin" />}
-          Add guests
+          {labels?.add ?? "Add guests"}
         </Button>
         {state && (
           <span className={`flex items-center gap-1 text-xs ${state.ok ? "text-emerald-700" : "text-red-700"}`}>

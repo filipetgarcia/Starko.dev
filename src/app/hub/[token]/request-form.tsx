@@ -11,13 +11,16 @@ type Props = {
   action: (prev: HubFormState, formData: FormData) => Promise<HubFormState>
   allocations: { id: string; label: string; remaining: number }[]
   fixtures: { id: string; label: string }[]
+  labels?: { nothingLeft: string; left: string; noMatch: string; howMany: string; note: string; send: string }
 }
 
-export function RequestForm({ action, allocations, fixtures }: Props) {
+const DEFAULT_LABELS = { nothingLeft: "Nothing left to request this season.", left: "{n} left", noMatch: "No specific match", howMany: "How many", note: "Optional note, e.g. names or who it's for", send: "Send request" }
+
+export function RequestForm({ action, allocations, fixtures, labels = DEFAULT_LABELS }: Props) {
   const [state, formAction, pending] = useActionState(action, null)
   const open = allocations.filter((a) => a.remaining > 0)
 
-  if (!open.length) return <p className="text-sm text-muted-foreground">Nothing left to request this season.</p>
+  if (!open.length) return <p className="text-sm text-muted-foreground">{labels.nothingLeft}</p>
 
   return (
     <form action={formAction} className="flex flex-col gap-2">
@@ -25,25 +28,25 @@ export function RequestForm({ action, allocations, fixtures }: Props) {
         <select name="allocationId" required className={selectClass} defaultValue={open[0].id}>
           {open.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.label} ({a.remaining} left)
+              {a.label} ({labels.left.replace("{n}", String(a.remaining))})
             </option>
           ))}
         </select>
         <select name="fixtureId" className={selectClass} defaultValue={fixtures[0]?.id ?? ""}>
-          <option value="">No specific match</option>
+          <option value="">{labels.noMatch}</option>
           {fixtures.map((f) => (
             <option key={f.id} value={f.id}>
               {f.label}
             </option>
           ))}
         </select>
-        <input name="quantity" type="number" min={1} required placeholder="How many" className={inputClass} />
+        <input name="quantity" type="number" min={1} required placeholder={labels.howMany} className={inputClass} />
       </div>
-      <input name="note" placeholder="Optional note, e.g. names or who it's for" className={inputClass} />
+      <input name="note" placeholder={labels.note} className={inputClass} />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" size="sm" disabled={pending}>
           {pending && <Loader2 className="animate-spin" />}
-          Send request
+          {labels.send}
         </Button>
         {state && (
           <p className={`flex items-center gap-1.5 text-sm ${state.ok ? "text-emerald-700" : "text-destructive"}`}>

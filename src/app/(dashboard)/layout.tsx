@@ -2,6 +2,7 @@ import { Suspense } from "react"
 
 import { AppBreadcrumbs } from "@/components/app-breadcrumbs"
 import { AppSidebar } from "@/components/app-sidebar"
+import { terms } from "@/lib/sport"
 import { NoWorkspace } from "@/components/no-workspace"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
@@ -46,6 +47,7 @@ async function DashboardShell({ children }: { children: React.ReactNode }) {
         initials={workspace.initials}
         roleLabel={workspace.authMode === "demo" ? "Demo mode: no login" : ROLE_LABELS[workspace.role]}
         canSignOut={workspace.authMode === "required"}
+        matchdayWord={terms(workspace.organisation.sport).matchday}
       />
       <SidebarInset className="bg-background">
         <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
