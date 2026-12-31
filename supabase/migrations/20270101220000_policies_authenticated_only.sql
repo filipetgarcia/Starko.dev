@@ -1,0 +1,24 @@
+-- These policies already needed club membership; this limits them to signed-in users, like every other table.
+alter policy activity_log_read on public.activity_log to authenticated;
+alter policy contract_payments_read on public.contract_payments to authenticated;
+alter policy contract_payments_insert on public.contract_payments to authenticated;
+alter policy contract_payments_update on public.contract_payments to authenticated;
+alter policy contract_payments_delete on public.contract_payments to authenticated;
+alter policy fixture_changes_read on public.fixture_changes to authenticated;
+alter policy fixture_changes_insert on public.fixture_changes to authenticated;
+alter policy guests_read on public.guests to authenticated;
+alter policy guests_insert on public.guests to authenticated;
+alter policy guests_update on public.guests to authenticated;
+alter policy guests_delete on public.guests to authenticated;
+alter policy proposal_lines_read on public.proposal_lines to authenticated;
+alter policy proposal_lines_insert on public.proposal_lines to authenticated;
+alter policy proposal_lines_update on public.proposal_lines to authenticated;
+alter policy proposal_lines_delete on public.proposal_lines to authenticated;
+alter policy proposals_read on public.proposals to authenticated;
+alter policy proposals_insert on public.proposals to authenticated;
+alter policy proposals_update on public.proposals to authenticated;
+alter policy proposals_delete on public.proposals to authenticated;
+alter policy value_rates_read on public.value_rates to authenticated;
+alter policy value_rates_insert on public.value_rates to authenticated;
+alter policy value_rates_update on public.value_rates to authenticated;
+alter policy value_rates_delete on public.value_rates to authenticated;

@@ -17,6 +17,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx eslint src
+      - run: npx next typegen
       - run: npx tsc --noEmit -p .
       - run: npx vitest run
       - run: npx next build
