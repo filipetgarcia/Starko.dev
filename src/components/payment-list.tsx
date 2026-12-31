@@ -32,10 +32,10 @@ export function PaymentList({ payments, currency, showPartner = false, today }: 
                 </span>
                 <span className="min-w-0 flex-1 truncate">
                   {showPartner ? (
-                    <Link href={`/contracts/${p.contract_id}`} className="hover:underline">
+                    <>
                       {p.partners?.name}
                       <span className="text-muted-foreground"> · {p.contracts?.title}</span>
-                    </Link>
+                    </>
                   ) : (
                     <span className="text-muted-foreground">{p.note ?? (p.invoice_ref ? `Invoice ${p.invoice_ref}` : "")}</span>
                   )}
@@ -47,6 +47,11 @@ export function PaymentList({ payments, currency, showPartner = false, today }: 
               </summary>
               <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-3 text-sm">
                 <p className="text-xs text-muted-foreground">
+                  {showPartner && (
+                    <Link href={`/contracts/${p.contract_id}`} className="mr-2 underline">
+                      Open contract
+                    </Link>
+                  )}
                   {p.invoice_ref && `Invoice ${p.invoice_ref}. `}
                   {p.invoiced_at && `Invoiced ${fmtDate(p.invoiced_at)}. `}
                   {p.paid_at && `Paid ${fmtDate(p.paid_at)}.`}

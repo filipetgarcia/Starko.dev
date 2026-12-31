@@ -9,7 +9,7 @@ import { getWorkspace } from "@/lib/workspace"
 
 export const metadata: Metadata = { title: "Activity log" }
 
-const KIND_LABELS: Record<string, string> = { staff: "Club staff", partner: "Partners", system: "Starko" }
+const KIND_LABELS: Record<string, string> = { staff: "Club staff", partner: "Partners and prospects", system: "Starko" }
 
 export default async function ActivityPage({ searchParams }: PageProps<"/activity">) {
   const sp = await searchParams
@@ -104,7 +104,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/activit
                   <div className="min-w-0 flex-1">
                     <p>
                       <span className="font-medium">{r.actor}</span>
-                      {r.actor_kind === "partner" && <span className="text-xs text-muted-foreground"> (partner)</span>} {r.summary}
+                      {r.actor_kind === "partner" && <span className="text-xs text-muted-foreground"> (outside the club)</span>} {r.summary}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {ENTITY_LABELS[r.entity] ?? r.entity}

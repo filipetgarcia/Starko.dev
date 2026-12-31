@@ -21,7 +21,7 @@ export const PLACEMENT_RATE_KEYS: [string, string][] = [
 ]
 export const ALLOCATION_RATE_KEYS: [string, string][] = [
   ["allocation:tickets", "Match ticket, each"],
-  ["allocation:hospitality", "Hospitality place or box, each"],
+  ["allocation:hospitality", "Hospitality, per guest place"],
   ["allocation:parking", "Parking pass, each"],
   ["allocation:experience", "Experience (player visit etc.), each"],
   ["allocation:other", "Other benefit, each"],
@@ -60,7 +60,7 @@ export async function getValueDelivered(org: string, period: { from: string; to:
       .match(only),
     supabase
       .from("allocation_requests")
-      .select("partner_id, quantity, created_at, allocations(kind), fixtures(kickoff)")
+      .select("partner_id, quantity, created_at, allocations(kind, guests_per_unit), fixtures(kickoff)")
       .eq("organisation_id", org)
       .eq("status", "confirmed")
       .match(only),
@@ -72,7 +72,7 @@ export async function getValueDelivered(org: string, period: { from: string; to:
     placement: string | null
     contract_rights: { unit_value: number | null; units: number | null; inventory_items: { rate: number | null } | null } | null
   }
-  type Req = { partner_id: string; quantity: number; created_at: string; allocations: { kind: string } | null; fixtures: { kickoff: string } | null }
+  type Req = { partner_id: string; quantity: number; created_at: string; allocations: { kind: string; guests_per_unit: number } | null; fixtures: { kickoff: string } | null }
 
   const out = new Map<string, ValueSummary>()
   const get = (id: string) => {
@@ -113,7 +113,8 @@ export async function getValueDelivered(org: string, period: { from: string; to:
     if (when < period.from || when > period.to) continue
     const rate = rates.get(`allocation:${r.allocations?.kind ?? "other"}`)
     if (rate == null) continue
-    get(r.partner_id).benefitsValue += rate * r.quantity
+    // A box for 12 booked once is 12 places.
+    get(r.partner_id).benefitsValue += rate * r.quantity * (r.allocations?.guests_per_unit ?? 1)
   }
 
   // The fee for the same period: each contract's yearly value, pro rata for the days that overlap.

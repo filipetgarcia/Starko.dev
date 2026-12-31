@@ -37,8 +37,8 @@ export default async function PaymentsPage() {
         description="What each partner owes and when, from each contract's payment schedule. Mark invoices and payments here; overdue ones go into the morning email and the partner's health score."
       />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Overdue" value={money(sum(overdue))} detail={overdue.length ? `${overdue.length} payments` : "Nothing late"} />
-        <Stat label="Due in 30 days" value={money(sum(soon))} detail={`${soon.length} payments`} />
+        <Stat label="Overdue" value={money(sum(overdue))} detail={overdue.length ? (overdue.length === 1 ? "1 payment" : `${overdue.length} payments`) : "Nothing late"} />
+        <Stat label="Due in 30 days" value={money(sum(soon))} detail={soon.length === 1 ? "1 payment" : `${soon.length} payments`} />
         <Stat label="Received this season" value={money(sum(paidSeason))} detail={`of ${money(sum(dueSeason))} due in ${season.label}`} />
         <Stat label="Contracts without a schedule" value={withoutSchedule.length} detail={withoutSchedule.length ? withoutSchedule.slice(0, 2).map((c) => (c.partners as unknown as { name: string }).name).join(", ") : "All set up"} />
       </div>

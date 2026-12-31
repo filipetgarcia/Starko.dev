@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 
 import { logActivity } from "@/lib/activity"
+import { totals, type Line } from "@/lib/proposals"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 export type ReplyState = { ok: boolean; message: string } | null
@@ -49,7 +50,21 @@ export async function respond(token: string, kind: "accept" | "decline" | "quest
   const { data: deal } = await supabase.from("deals").select("stage, partner_id").eq("id", p.deal_id).single()
   if (kind === "accept") {
     // Agreed in principle: the contract still has to be signed, so it moves to negotiating rather than won.
-    if (deal && deal.stage !== "won") await supabase.from("deals").update({ stage: "negotiation", next_step: "Send the contract for signature", updated_at: now }).eq("id", p.deal_id)
+    // The accepted price becomes the deal's value, so the pipeline totals stay true.
+    const { data: lines } = await supabase.from("proposal_lines").select("quantity, times, unit_price").eq("proposal_id", p.id)
+    const { data: full } = await supabase.from("proposals").select("discount_pct").eq("id", p.id).single()
+    const perYear = totals((lines ?? []) as Line[], full?.discount_pct ?? 0, 1).perYear
+    if (deal && deal.stage !== "won")
+      await supabase
+        .from("deals")
+        .update({
+          stage: "negotiation",
+          annual_value: Math.round(perYear * 100) / 100,
+          next_step: "Send the contract for signature",
+          next_step_due: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10),
+          updated_at: now,
+        })
+        .eq("id", p.deal_id)
   } else if (kind === "question") {
     await supabase.from("deals").update({ next_step: `Reply to ${name}'s question on the proposal`, updated_at: now }).eq("id", p.deal_id)
   }

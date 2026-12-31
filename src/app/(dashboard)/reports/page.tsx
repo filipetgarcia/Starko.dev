@@ -92,6 +92,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                           <span className="sm:hidden">
                             {" "}
                             · {s.delivered}/{s.total} delivered{s.overdue ? ` · ${s.overdue} overdue` : ""}
+                            {values.get(p.id)?.total ? ` · ${formatMoney(values.get(p.id)!.total, currency)} value` : ""}
                           </span>
                         )}
                       </p>

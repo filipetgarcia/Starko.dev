@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 
 import type { FormState } from "@/components/action-form"
 import { logActivity } from "@/lib/activity"
-import { todayIso } from "@/lib/format"
+import { fmtDate, todayIso } from "@/lib/format"
 import { isoDate, optStr, str } from "@/lib/form-values"
 import { formatMoney, parseMoney } from "@/lib/money"
 import { buildSchedule, FREQUENCIES, type Frequency } from "@/lib/payments"
@@ -60,7 +60,7 @@ export async function addPayment(contractId: string, _prev: FormState, fd: FormD
   const amount = parseMoney(str(fd, "amount", 30))
   if (!due || amount === null || !Number.isFinite(amount)) return { ok: false, message: "Add a due date and an amount." }
   await supabase.from("contract_payments").insert({ organisation_id: org, contract_id: c.id, partner_id: c.partner_id, due_date: due, amount, note: optStr(fd, "note", 200) })
-  await logActivity({ org, actor: who, action: "payment.added", entity: "payment", entityId: c.id, partnerId: c.partner_id, summary: `Added a ${formatMoney(amount, currency)} payment due ${due} to ${c.title}` })
+  await logActivity({ org, actor: who, action: "payment.added", entity: "payment", entityId: c.id, partnerId: c.partner_id, summary: `Added a ${formatMoney(amount, currency)} payment due ${fmtDate(due)} ${due.slice(0, 4)} to ${c.title}` })
   refresh(c.id, c.partner_id)
   return { ok: true, message: "Added." }
 }
@@ -94,7 +94,7 @@ export async function setPaymentStatus(paymentId: string, status: "planned" | "i
     entity: "payment",
     entityId: p.id,
     partnerId: p.partner_id,
-    summary: `${status === "paid" ? "Marked paid" : status === "invoiced" ? "Marked invoiced" : "Reset"}: ${name}, ${formatMoney(Number(p.amount), currency)} due ${p.due_date}${ref ? ` (${ref})` : ""}`,
+    summary: `${status === "paid" ? "Marked paid" : status === "invoiced" ? "Marked invoiced" : "Reset"}: ${name}, ${formatMoney(Number(p.amount), currency)} due ${fmtDate(p.due_date)} ${p.due_date.slice(0, 4)}${ref ? ` (${ref})` : ""}`,
   })
   refresh(p.contract_id, p.partner_id)
   return { ok: true, message: status === "paid" ? "Marked as paid." : status === "invoiced" ? "Marked as invoiced." : "Reset." }
@@ -103,6 +103,6 @@ export async function setPaymentStatus(paymentId: string, status: "planned" | "i
 export async function deletePayment(paymentId: string) {
   const { org, who } = await ctx()
   const { data } = await createAdminClient().from("contract_payments").delete().eq("id", paymentId).eq("organisation_id", org).select("contract_id, partner_id, due_date").maybeSingle()
-  if (data) await logActivity({ org, actor: who, action: "payment.deleted", entity: "payment", entityId: paymentId, partnerId: data.partner_id, summary: `Removed the payment due ${data.due_date}` })
+  if (data) await logActivity({ org, actor: who, action: "payment.deleted", entity: "payment", entityId: paymentId, partnerId: data.partner_id, summary: `Removed the payment due ${fmtDate(data.due_date)} ${data.due_date.slice(0, 4)}` })
   refresh(data?.contract_id, data?.partner_id)
 }
