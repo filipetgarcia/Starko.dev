@@ -45,13 +45,11 @@ export function currencySymbol(currency: string = "GBP") {
 
 // "£15,000", "15 000 Kč", "15.000,50 €" or "15k" → a number. Null when empty, NaN when unreadable.
 export function parseMoney(raw: string): number | null {
-  let s = raw.trim().toLowerCase().replace(/[^\d.,k-]/g, "")
+  const lower = raw.trim().toLowerCase()
+  // "15k" means thousands, but the k in "Kč" or "kr" doesn't.
+  const mult = /\d\s*k$/.test(lower) ? 1000 : 1
+  const s = lower.replace(/[^\d.,]/g, "")
   if (!s) return null
-  let mult = 1
-  if (s.endsWith("k")) {
-    mult = 1000
-    s = s.slice(0, -1)
-  }
   // A comma or dot followed by exactly 1–2 digits at the end is a decimal mark; any others separate thousands.
   const dec = s.match(/[.,](\d{1,2})$/)
   const whole = (dec ? s.slice(0, -dec[0].length) : s).replace(/[.,]/g, "")
