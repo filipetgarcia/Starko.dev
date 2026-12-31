@@ -12,6 +12,8 @@ import {
   Bell,
   FolderOpen,
   Handshake,
+  KanbanSquare,
+  Newspaper,
   LayoutDashboard,
   Link2,
   ListChecks,
@@ -34,6 +36,13 @@ export const navGroups: NavGroup[] = [
       { title: "Activations", href: "/activations", icon: Rocket },
       { title: "Obligations", href: "/obligations", icon: ListChecks },
       { title: "Fixtures", href: "/fixtures", icon: CalendarDays },
+    ],
+  },
+  {
+    label: "Growth",
+    items: [
+      { title: "Pipeline", href: "/pipeline", icon: KanbanSquare },
+      { title: "Intelligence", href: "/intelligence", icon: Newspaper },
     ],
   },
   {

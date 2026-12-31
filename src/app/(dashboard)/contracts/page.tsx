@@ -18,7 +18,8 @@ const money = (n: number) => new Intl.NumberFormat("en-GB", { style: "currency",
 
 const STATUS: Record<string, string> = { active: "Active", draft: "Draft", ended: "Ended" }
 
-export default async function ContractsPage() {
+export default async function ContractsPage({ searchParams }: PageProps<"/contracts">) {
+  const { partner } = await searchParams
   const workspace = await getWorkspace()
   const org = workspace.organisation!.id
   const supabase = createAdminClient()
@@ -102,7 +103,7 @@ export default async function ContractsPage() {
       <Section title="Add a contract" description="Then add the rights it includes: LED, screens, social posts, tickets and so on.">
         {partners?.length ? (
           <ActionForm action={createContract} submitLabel="Add contract">
-            <ContractFields partners={partners} today={today} />
+            <ContractFields partners={partners} today={today} defaultPartner={typeof partner === "string" ? partner : undefined} />
           </ActionForm>
         ) : (
           <p className="text-sm text-muted-foreground">Add a partner first.</p>

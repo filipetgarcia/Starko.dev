@@ -1,4 +1,6 @@
 import { addDays, fmtDate, fmtDay, plural, todayIso } from "@/lib/format"
+import { refreshIntel } from "@/lib/intel"
+import { ensureRenewals } from "@/lib/pipeline"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getUploadItems } from "@/lib/upload-links"
 
@@ -83,7 +85,7 @@ export async function buildStaffDigest(org: string, recipients: string[]) {
   const week = addDays(today, 7)
   const fortnight = addDays(today, 14)
 
-  const [orgRes, obligationsRes, requestsRes, proofRes, inboxRes, stepsRes, fixtureRes] = await Promise.all([
+  const [orgRes, obligationsRes, requestsRes, proofRes, inboxRes, stepsRes, fixtureRes, dealsRes, intelRes] = await Promise.all([
     supabase.from("organisations").select("name").eq("id", org).single(),
     supabase
       .from("obligations")
@@ -120,6 +122,21 @@ export async function buildStaffDigest(org: string, recipients: string[]) {
       .order("kickoff")
       .limit(1)
       .maybeSingle(),
+    supabase
+      .from("deals")
+      .select("next_step, next_step_due, partners(name), prospects(name)")
+      .eq("organisation_id", org)
+      .in("stage", ["lead", "contacted", "meeting", "proposal", "negotiation"])
+      .not("next_step", "is", null)
+      .lte("next_step_due", today)
+      .order("next_step_due"),
+    supabase
+      .from("intel_items")
+      .select("title, signal, partners(name), prospects(name)")
+      .eq("organisation_id", org)
+      .eq("status", "new")
+      .gte("created_at", `${addDays(today, -1)}T07:00:00Z`)
+      .order("published_at", { ascending: false }),
   ])
 
   type Ob = { title: string; due_date: string; requires_asset: boolean; asset_id: string | null; partners: { name: string } | null; fixtures: { opponent: string } | null }
@@ -158,9 +175,20 @@ export async function buildStaffDigest(org: string, recipients: string[]) {
       ...top(queried.map((p) => `${p.obligations?.partners?.name}: ${p.obligations?.title}${p.partner_comment ? `: "${p.partner_comment}"` : ""}`)),
     })
   if (inboxRes.count) sections.push({ title: "Inbox", lines: [`${plural(inboxRes.count, "suggested action")} to review`] })
+  type Co = { partners: { name: string } | null; prospects: { name: string } | null }
+  const co = (x: Co) => x.partners?.name ?? x.prospects?.name ?? "Company"
+  const deals = (dealsRes.data ?? []) as unknown as (Co & { next_step: string; next_step_due: string })[]
+  if (deals.length)
+    sections.push({
+      title: `Pipeline steps due (${deals.length})`,
+      ...top(deals.map((d) => `${co(d)}: ${d.next_step}${d.next_step_due < today ? `, due ${fmtDate(d.next_step_due)}` : ""}`)),
+    })
+  const news = (intelRes.data ?? []) as unknown as (Co & { title: string; signal: string })[]
+  if (news.length) sections.push({ title: `In the news (${news.length})`, ...top(news.map((n) => `${co(n)}: ${n.title}`)) })
 
   const next = fixtureRes.data
-  const total = overdue.length + dueSoon.length + artwork.length + steps.length + requests.length + queried.length + (inboxRes.count ?? 0)
+  const total =
+    overdue.length + dueSoon.length + artwork.length + steps.length + requests.length + queried.length + (inboxRes.count ?? 0) + deals.length + news.length
   const email: Email = {
     to: recipients,
     subject: total ? `Today: ${plural(total, "thing")} to look at` : "Today: all clear",
@@ -311,8 +339,13 @@ export async function sendStaffDigest(org: string, recipients: string[], kind: "
 
 // The daily run, for one organisation. Only does what the club has switched on.
 export async function runDaily(org: string) {
+  // News and renewals first, so the morning email includes them.
+  const [intel, renewals] = await Promise.all([
+    refreshIntel(org, { limit: 25 }).catch(() => ({ checked: 0, found: 0, errors: ["failed"] })),
+    ensureRenewals(org).catch(() => 0),
+  ])
   const settings = await getSettings(org)
-  const out = { digest: "off", remindersSent: 0, remindersFailed: 0 }
+  const out = { digest: "off", remindersSent: 0, remindersFailed: 0, newsChecked: intel.checked, newsFound: intel.found, renewalsAdded: renewals }
   if (settings.staff_digest && settings.staff_recipients.length) {
     const { total } = await buildStaffDigest(org, settings.staff_recipients)
     // Quiet days don't need an email.

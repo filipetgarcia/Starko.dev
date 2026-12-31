@@ -16,17 +16,19 @@ export function ContractFields({
   c,
   partners,
   today,
+  defaultPartner,
 }: {
   c?: ContractValues
   partners?: { id: string; name: string }[]
   today: string
+  defaultPartner?: string
 }) {
   return (
     <>
       <div className="flex flex-col gap-2 sm:flex-row">
         {partners && (
           <Field label="Partner">
-            <select name="partner_id" required className={selectClass} defaultValue="">
+            <select name="partner_id" required className={selectClass} defaultValue={defaultPartner ?? ""}>
               <option value="" disabled>
                 Choose…
               </option>
