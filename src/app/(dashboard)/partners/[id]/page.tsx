@@ -323,7 +323,7 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
               <summary className="cursor-pointer px-4 py-2.5 text-sm text-muted-foreground">Log a request they made by email or phone</summary>
               <div className="px-4 pb-4">
                 <ActionForm action={raiseRequest.bind(null, partner.id)} submitLabel="Log request" resetOnSuccess>
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 [&>*]:w-full [&>*]:min-w-0">
                     <select name="allocationId" required className={selectClass} aria-label="Allocation" defaultValue={allocations[0]?.id}>
                       {allocations.map((a) => (
                         <option key={a.id} value={a.id}>

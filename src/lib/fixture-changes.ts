@@ -78,7 +78,7 @@ export async function rescheduleFixture(
     action: "fixture.moved",
     entity: "fixture",
     entityId: fixtureId,
-    summary: `Moved ${title}: ${fmtDateTime(fx.kickoff)} → ${fmtDateTime(newKickoff)}${moved ? ` (${moved} dates moved with it)` : ""}`,
+    summary: `Moved ${title}: ${fmtDateTime(fx.kickoff)} → ${fmtDateTime(newKickoff)}${moved ? ` (${moved} ${moved === 1 ? "date" : "dates"} moved with it)` : ""}`,
   })
   return change ? { changeId: change.id, days, moved, from: fx.kickoff, to: newKickoff } : null
 }
