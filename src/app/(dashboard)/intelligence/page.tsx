@@ -78,64 +78,7 @@ export default async function IntelligencePage({ searchParams }: PageProps<"/int
     const s = params.toString()
     return s ? `/intelligence?${s}` : "/intelligence"
   }
-  const chip = (active: boolean) =>
-    `rounded-full border px-2.5 py-1 text-xs ${active ? "border-foreground bg-foreground text-background" : "bg-card hover:bg-muted"}`
-
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Intelligence"
-        description="News about your partners and the companies you'd like as partners, checked every morning. Each item comes with a suggested next move, and one click turns it into a deal."
-        actions={
-          <ActionForm action={checkNews} submitLabel="Check for news now" variant="outline" className="flex flex-row-reverse items-center gap-2">
-            {null}
-          </ActionForm>
-        }
-      />
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="To review" value={toReview.length} detail={`${toReview.filter((i) => (i.published_at ?? "") >= weekAgo).length} from the last week`} />
-        <Stat
-          label="Opportunities"
-          value={toReview.filter((i) => ["funding", "expansion", "leadership", "results", "award"].includes(i.signal)).length}
-          detail="Funding, growth, new leaders, results"
-        />
-        <Stat label="Risks" value={toReview.filter((i) => i.signal === "risk").length} detail="Cuts, losses, closures" />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => (
-            <Link key={v} href={href({ view: v })} scroll={false} className={chip(view === v)}>
-              {VIEWS[v]}
-            </Link>
-          ))}
-          <span className="mx-1 w-px bg-border" />
-          <Link href={href({ who: null })} scroll={false} className={chip(!who)}>
-            Everyone
-          </Link>
-          <Link href={href({ who: "partners" })} scroll={false} className={chip(who === "partners")}>
-            Partners
-          </Link>
-          <Link href={href({ who: "prospects" })} scroll={false} className={chip(who === "prospects")}>
-            Prospects
-          </Link>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Link href={href({ signal: null })} scroll={false} className={chip(!signal)}>
-            All signals
-          </Link>
-          {(Object.keys(SIGNAL_LABELS) as Signal[]).map((s) => (
-            <Link key={s} href={href({ signal: s })} scroll={false} className={chip(signal === s)}>
-              {SIGNAL_LABELS[s]}
-            </Link>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        {items.length ? (
-          items.map((i) => {
+  const card = (i: Item) => {
             const company = i.partners ?? i.prospects
             const draft = company?.contact_email
               ? `mailto:${company.contact_email}?subject=${encodeURIComponent(`${club} and ${company.name}`)}&body=${encodeURIComponent(
@@ -212,7 +155,76 @@ export default async function IntelligencePage({ searchParams }: PageProps<"/int
                 </div>
               </article>
             )
-          })
+  }
+
+  const chip = (active: boolean) =>
+    `rounded-full border px-2.5 py-1 text-xs ${active ? "border-foreground bg-foreground text-background" : "bg-card hover:bg-muted"}`
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Intelligence"
+        description="News about your partners and the companies you'd like as partners, checked every morning. Each item comes with a suggested next move, and one click turns it into a deal."
+        actions={
+          <ActionForm action={checkNews} submitLabel="Check for news now" variant="outline" className="flex flex-row-reverse items-center gap-2">
+            {null}
+          </ActionForm>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="To review" value={toReview.length} detail={`${toReview.filter((i) => (i.published_at ?? "") >= weekAgo).length} from the last week`} />
+        <Stat
+          label="Opportunities"
+          value={toReview.filter((i) => ["funding", "expansion", "leadership", "results", "award"].includes(i.signal)).length}
+          detail="Funding, growth, new leaders, results"
+        />
+        <Stat label="Risks" value={toReview.filter((i) => i.signal === "risk").length} detail="Cuts, losses, closures" />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((v) => (
+            <Link key={v} href={href({ view: v })} scroll={false} className={chip(view === v)}>
+              {VIEWS[v]}
+            </Link>
+          ))}
+          <span className="mx-1 w-px bg-border" />
+          <Link href={href({ who: null })} scroll={false} className={chip(!who)}>
+            Everyone
+          </Link>
+          <Link href={href({ who: "partners" })} scroll={false} className={chip(who === "partners")}>
+            Partners
+          </Link>
+          <Link href={href({ who: "prospects" })} scroll={false} className={chip(who === "prospects")}>
+            Prospects
+          </Link>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <Link href={href({ signal: null })} scroll={false} className={chip(!signal)}>
+            All signals
+          </Link>
+          {(Object.keys(SIGNAL_LABELS) as Signal[]).map((s) => (
+            <Link key={s} href={href({ signal: s })} scroll={false} className={chip(signal === s)}>
+              {SIGNAL_LABELS[s]}
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        {items.length ? (
+          <>
+            {(view === "new" && !signal ? items.filter((i) => i.signal !== "other") : items).map(card)}
+            {view === "new" && !signal && items.some((i) => i.signal === "other") && (
+              <details className="rounded-xl border bg-card">
+                <summary className="cursor-pointer px-4 py-3 text-sm text-muted-foreground">
+                  Other news ({items.filter((i) => i.signal === "other").length}): worth a skim before your next conversation
+                </summary>
+                <div className="flex flex-col gap-3 border-t p-3">{items.filter((i) => i.signal === "other").map(card)}</div>
+              </details>
+            )}
+          </>
         ) : (
           <div className="rounded-xl border bg-card">
             <Empty>

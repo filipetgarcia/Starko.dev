@@ -80,7 +80,7 @@ const RULES: [Signal, RegExp][] = [
   ["funding", /\b(raises?|raised|funding|investment round|series [a-f]\b|seed round|backed by|valuation|investor)/i],
   ["leadership", /\b(appoints?|appointed|new (ceo|chief|managing director|md|chair|head of)|chief executive|joins as|steps down|named (ceo|chair|head))/i],
   ["sponsorship", /\b(sponsor|sponsorship|partners? with|partnership with|ambassador|naming rights|kit deal|official partner)/i],
-  ["expansion", /\b(opens?|opening|new (store|shop|office|site|branch|showroom|headquarters|hq)|expan(ds|sion)|launch(es|ed)?|acquires?|acquisition|new jobs|creat(es|ing) \d+ jobs|hiring)/i],
+  ["expansion", /\b(plans? for (a )?new|planning application|restaurant plans|store plans|opens?|opening|new (store|shop|office|site|branch|showroom|headquarters|hq)|expan(ds|sion)|launch(es|ed)?|acquires?|acquisition|new jobs|creat(es|ing) \d+ jobs|hiring)/i],
   ["results", /\b(profits?|revenue|turnover|results|record year|sales (up|rise|grow))/i],
   ["award", /\b(award|awards|shortlisted|wins? best|named best|accolade)/i],
 ]
@@ -99,9 +99,12 @@ function suggest(signal: Signal, isPartner: boolean) {
   return s[signal][isPartner ? 0 : 1]
 }
 
+// Stories where the company is only the setting (a crime in one of its shops, a celebrity seen there).
+const NOISE = /\b(shoplift\w*|stole|stolen|theft|thief|robbed|robbery|jailed|spared jail|sentenced|court|police|arrested|stabb\w*|assault\w*|murder|crash|spotted|celebrity|recipe|i tried|i spent|taste test|ranked)\b/i
+
 export function classifyByRules(title: string, isPartner: boolean) {
   const signal = RULES.find(([, re]) => re.test(title))?.[0] ?? "other"
-  return { signal, summary: null as string | null, suggested_action: suggest(signal, isPartner), relevant: true }
+  return { signal, summary: null as string | null, suggested_action: suggest(signal, isPartner), relevant: !NOISE.test(title) }
 }
 
 type Classified = { signal: Signal; summary: string | null; suggested_action: string; relevant: boolean }

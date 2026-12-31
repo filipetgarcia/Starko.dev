@@ -1,4 +1,4 @@
-import { addDays, todayIso } from "@/lib/format"
+import { addDays, fmtDate, todayIso } from "@/lib/format"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 export type Stage = "lead" | "contacted" | "meeting" | "proposal" | "negotiation" | "won" | "lost"
@@ -82,10 +82,16 @@ export async function ensureRenewals(org: string) {
         expected_close: close < today ? c.ends_on : close,
         next_step: "Send the season delivery report and book a renewal meeting",
         next_step_due: addDays(today, 7),
-        source: `Contract ends ${c.ends_on}`,
+        source: `Contract ends ${fmtDate(c.ends_on)} ${c.ends_on.slice(0, 4)}`,
       }
     })
-  if (rows.length) await supabase.from("deals").insert(rows)
+  if (rows.length) {
+    const { data: made } = await supabase.from("deals").insert(rows).select("id, source")
+    if (made?.length)
+      await supabase.from("deal_activities").insert(
+        made.map((d) => ({ organisation_id: org, deal_id: d.id, kind: "system", body: `Renewal added automatically. ${d.source}.`, created_by: "Starko" }))
+      )
+  }
   return rows.length
 }
 

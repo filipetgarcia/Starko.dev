@@ -62,14 +62,14 @@ export default async function PipelinePage({ searchParams }: PageProps<"/pipelin
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Open pipeline" value={money(value)} detail={`${open.length} deals, per year`} />
+        <Stat label="Open pipeline" value={money(value)} detail={`${open.length === 1 ? "1 deal" : `${open.length} deals`}, per year`} />
         <Stat label="Weighted" value={money(weighted)} detail="Value × chance at each stage" />
         <Stat
           label="Renewals in progress"
           value={renewals.length}
           detail={renewals.length ? `${money(renewals.reduce((n, d) => n + Number(d.annual_value ?? 0), 0))} up for renewal` : "None due in the next six months"}
         />
-        <Stat label="Won this season" value={money(won.reduce((n, d) => n + Number(d.annual_value ?? 0), 0))} detail={`${won.length} deals`} />
+        <Stat label="Won this season" value={money(won.reduce((n, d) => n + Number(d.annual_value ?? 0), 0))} detail={won.length === 1 ? "1 deal" : `${won.length} deals`} />
       </div>
 
       {created > 0 && (
