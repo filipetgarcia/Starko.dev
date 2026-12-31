@@ -11,8 +11,7 @@ const ITEMS: Item[] = [
   { what: "Car display on the concourse", partner: "Kestrel Motors", before: "Sat 16 Jan", after: "Sun 17 Jan" },
 ]
 
-const changed =
-  "rounded px-1 -mx-1 transition-colors duration-500 motion-reduce:transition-none"
+const changed = "rounded px-1 transition-colors duration-500 motion-reduce:transition-none"
 
 export function FixtureDemo() {
   const [moved, setMoved] = useState(false)
@@ -24,7 +23,7 @@ export function FixtureDemo() {
         <div>
           <p className="text-sm text-[var(--ink-soft)]">Riverside FC vs Holloway Town</p>
           <p className="mt-0.5 text-2xl font-extrabold [font-stretch:75%]">
-            <span className={`${changed} ${hl}`}>{moved ? "Sun 17 Jan, 12:30" : "Sat 16 Jan, 15:00"}</span>
+            <span className={`${changed} -ml-1 ${hl}`}>{moved ? "Sun 17 Jan, 12:30" : "Sat 16 Jan, 15:00"}</span>
           </p>
           <p className={`mt-1 text-sm text-[var(--amber-ink)] ${moved ? "visible" : "invisible"}`}>Moved from Sat 16 Jan, 15:00</p>
         </div>

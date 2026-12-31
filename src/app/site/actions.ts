@@ -15,7 +15,7 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<":
 
 export async function requestDemo(_prev: DemoState, fd: FormData): Promise<DemoState> {
   // Hidden field people never see. Bots fill it in.
-  if (clean(fd.get("website"), 200)) return { ok: true, message: "Request sent. We'll reply within two working days." }
+  if (clean(fd.get("website"), 200)) return { ok: true, message: "Request sent. We’ll reply within two working days." }
 
   const name = clean(fd.get("name"), 120)
   const email = clean(fd.get("email"), 200).toLowerCase()
@@ -32,7 +32,7 @@ export async function requestDemo(_prev: DemoState, fd: FormData): Promise<DemoS
   // One request per address per hour is plenty.
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString()
   const { count } = await db.from("demo_requests").select("id", { count: "exact", head: true }).eq("email", email).gte("created_at", since)
-  if ((count ?? 0) > 0) return { ok: true, message: "We already have your request. We'll reply within two working days." }
+  if ((count ?? 0) > 0) return { ok: true, message: "We already have your request. We’ll reply within two working days." }
 
   const { error } = await db.from("demo_requests").insert({ name, email, club, role, country, message })
   if (error) return { ok: false, message: "The request didn't go through. Try again in a minute." }
@@ -51,5 +51,5 @@ export async function requestDemo(_prev: DemoState, fd: FormData): Promise<DemoS
     })
   }
 
-  return { ok: true, message: "Request sent. We'll reply within two working days." }
+  return { ok: true, message: "Request sent. We’ll reply within two working days." }
 }
