@@ -7,6 +7,7 @@ import { addDays, todayIso } from "@/lib/format"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 export type Hold = {
+  kind: "proposal" | "contract"
   proposalId: string
   title: string
   company: string
@@ -50,6 +51,14 @@ export async function getInventoryPicture(org: string, opts: { fixtureLimit?: nu
       .in("status", [...OPEN, "accepted"])
       .is("contract_id", null),
   ])
+  // Draft contracts aren't generating deliverables yet, but the inventory is promised.
+  const { data: drafts } = await supabase
+    .from("contract_rights")
+    .select("inventory_item_id, units, quantity, contracts!inner(id, title, status, partners(name))")
+    .eq("organisation_id", org)
+    .eq("contracts.status", "draft")
+    .eq("kind", "deliverable")
+    .not("inventory_item_id", "is", null)
 
   const live = (proposals ?? []).filter(
     (p) => p.id !== opts.excludeProposalId && (p.status === "accepted" || !p.valid_until || p.valid_until >= today)
@@ -97,6 +106,7 @@ export async function getInventoryPicture(org: string, opts: { fixtureLimit?: nu
     const deal = p.deals as unknown as { partners: { name: string } | null; prospects: { name: string } | null } | null
     pic.held += l.quantity
     pic.holds.push({
+      kind: "proposal",
       proposalId: p.id,
       title: p.title,
       company: deal?.partners?.name ?? deal?.prospects?.name ?? "Prospect",
@@ -106,6 +116,15 @@ export async function getInventoryPicture(org: string, opts: { fixtureLimit?: nu
       units: l.quantity,
       dealId: p.deal_id,
     })
+  }
+
+  for (const r of drafts ?? []) {
+    const pic = pictures.get(r.inventory_item_id!)
+    if (!pic) continue
+    const k = r.contracts as unknown as { id: string; title: string; partners: { name: string } | null }
+    const units = (r.units ?? 1) * (r.quantity ?? 1)
+    pic.held += units
+    pic.holds.push({ kind: "contract", proposalId: k.id, title: k.title, company: k.partners?.name ?? "Partner", status: "draft", validUntil: null, itemId: pic.id, units, dealId: "" })
   }
 
   return { items: [...pictures.values()], fixtures: fixtures ?? [] }

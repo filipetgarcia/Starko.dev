@@ -98,7 +98,8 @@ async function Content({ params }: PageProps<"/print/contract/[id]">) {
             {deliverables.map((r) => (
               <li key={r.id}>
                 {r.title}: {describeRight(r).toLowerCase()}
-                {r.placement && r.placement !== "other" ? ` (${PLACEMENT_LABELS[r.placement].toLowerCase()})` : ""}
+                {r.placement && r.placement !== "other" ? ` (${PLACEMENT_LABELS[r.placement]})` : ""}
+                {r.units && r.units > 1 ? `, ${r.units} at a time` : ""}
               </li>
             ))}
           </ul>

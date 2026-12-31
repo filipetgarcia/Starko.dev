@@ -139,7 +139,7 @@ export default async function InventoryPage() {
 
       <Section
         title="Pencilled in"
-        description="Proposals that are out with prospects, or accepted and waiting for a contract. They stop counting once they're declined, expire or become a contract."
+        description="Proposals that are out with prospects, accepted proposals and draft contracts. They stop counting here once they're declined, expire or the contract is signed."
         flush
       >
         {holds.length ? (
@@ -147,11 +147,11 @@ export default async function InventoryPage() {
             {holds.map((h) => (
               <li key={`${h.proposalId}-${h.itemId}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <span className="min-w-0">
-                  <Link href={`/proposals/${h.proposalId}`} className="font-medium hover:underline">
+                  <Link href={h.kind === "contract" ? `/contracts/${h.proposalId}` : `/proposals/${h.proposalId}`} className="font-medium hover:underline">
                     {h.company}: {h.units} {unitLabel(h.units, h.unit)} of {h.item}
                   </Link>
                   <span className="block text-xs text-muted-foreground">
-                    {h.title} · {h.status === "accepted" ? "accepted, waiting for a contract" : h.validUntil ? `open until ${fmtDate(h.validUntil)}` : "open, no expiry date"}
+                    {h.title} · {h.kind === "contract" ? "draft contract, waiting for signature" : h.status === "accepted" ? "accepted, waiting for a contract" : h.validUntil ? `open until ${fmtDate(h.validUntil)}` : "open, no expiry date"}
                   </span>
                 </span>
                 {h.free < 0 && <span className="text-xs font-medium text-amber-700">Over by {-h.free} if every open proposal is accepted</span>}

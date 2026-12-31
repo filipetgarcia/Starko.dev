@@ -17,6 +17,7 @@ import { addPayment, generateSchedule } from "../../payments/actions"
 import { getWorkspace } from "@/lib/workspace"
 import { CLAUSE_COLUMNS, fillClause, sameWording, type Clause, type ContractClause } from "@/lib/clauses"
 import { findClashes } from "@/lib/exclusivity"
+import { unitLabel } from "@/lib/inventory"
 import { buttonVariants } from "@/components/ui/button"
 import {
   addClause,
@@ -170,7 +171,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
                           {describeRight(r)}
                           {r.kind === "deliverable" && ` · ${PLACEMENT_LABELS[r.placement ?? "other"]}`}
                           {r.source === "league" && " · League"}
-                          {item && ` · uses ${r.units ?? 1} ${item.unit} of ${item.name}`}
+                          {item && ` · uses ${r.units ?? 1} ${unitLabel(r.units ?? 1, item.unit)} of ${item.name}`}
                         </span>
                       </span>
                       <span className="text-xs text-muted-foreground">

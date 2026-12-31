@@ -275,7 +275,7 @@ export async function draftContract(proposalId: string, _prev: FormState, fd: Fo
         organisation_id: org,
         contract_id: contract.id,
         kind: "deliverable",
-        title: l.description,
+        title: l.quantity > 1 ? `${l.quantity} × ${l.description}` : l.description,
         cadence: l.times > 1 ? "per_home_match" : "per_season",
         quantity: 1,
         placement: l.placement,
