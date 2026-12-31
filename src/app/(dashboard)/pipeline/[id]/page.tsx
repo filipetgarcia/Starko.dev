@@ -20,7 +20,7 @@ import { currencySymbol } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 
-import { addActivity, convertToPartner, deleteDeal, markLost, moveStage, setNextStep, updateDeal } from "../actions"
+import { addActivity, addContact, convertToPartner, deleteDeal, markLost, moveStage, removeContact, setNextStep, updateDeal } from "../actions"
 
 export const metadata: Metadata = { title: "Deal" }
 
@@ -59,6 +59,13 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
       .eq("deal_id", id)
       .order("created_at", { ascending: false }),
   ])
+  const { data: people } = await supabase
+    .from("contacts")
+    .select("id, name, role, email, phone, linkedin_url, notes, is_decision_maker")
+    .eq("organisation_id", org)
+    .eq(deal.partner_id ? "partner_id" : "prospect_id", deal.partner_id ?? deal.prospect_id!)
+    .order("is_decision_maker", { ascending: false })
+    .order("created_at")
   const [healthMap, valueMap] = deal.partner_id
     ? await Promise.all([getPartnerHealth(org, deal.partner_id), getValueDelivered(org, { from: seasonOf(todayIso()).from, to: todayIso() }, deal.partner_id)])
     : [null, null]
@@ -309,6 +316,75 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
               </dl>
             </Section>
           )}
+
+          <Section title="People" description="Who you deal with there, and who signs off." flush>
+            {people?.length ? (
+              <ul className="divide-y">
+                {people.map((p) => (
+                  <li key={p.id} className="flex items-start justify-between gap-2 px-4 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-medium">
+                        {p.name}
+                        {p.is_decision_maker && <span className="ml-1.5 rounded border border-emerald-200 bg-emerald-50 px-1 text-[11px] font-normal text-emerald-800">Decision maker</span>}
+                      </p>
+                      {p.role && <p className="text-xs text-muted-foreground">{p.role}</p>}
+                      <p className="flex flex-wrap gap-x-2 text-xs">
+                        {p.email && (
+                          <a href={`mailto:${p.email}`} className="underline">
+                            {p.email}
+                          </a>
+                        )}
+                        {p.phone && <a href={`tel:${p.phone.replace(/\s/g, "")}`}>{p.phone}</a>}
+                        {p.linkedin_url && (
+                          <a href={p.linkedin_url} target="_blank" rel="noreferrer" className="underline">
+                            LinkedIn
+                          </a>
+                        )}
+                      </p>
+                      {p.notes && <p className="mt-0.5 text-xs text-muted-foreground">{p.notes}</p>}
+                    </div>
+                    <form action={removeContact.bind(null, deal.id, p.id)}>
+                      <button type="submit" aria-label={`Remove ${p.name}`} className="rounded px-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+                        ×
+                      </button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Empty>No one added yet.</Empty>
+            )}
+            <details className="border-t">
+              <summary className="cursor-pointer px-4 py-2.5 text-xs text-muted-foreground hover:text-foreground">Add a person</summary>
+              <div className="px-4 pb-4">
+                <ActionForm action={addContact.bind(null, deal.id)} submitLabel="Add person" resetOnSuccess>
+                  <Field label="Name">
+                    <input name="name" required className={inputClass} />
+                  </Field>
+                  <Field label="Role">
+                    <input name="role" placeholder="e.g. Marketing director" className={inputClass} />
+                  </Field>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Field label="Email">
+                      <input name="email" type="email" className={inputClass} />
+                    </Field>
+                    <Field label="Phone">
+                      <input name="phone" className={inputClass} />
+                    </Field>
+                  </div>
+                  <Field label="LinkedIn">
+                    <input name="linkedin_url" placeholder="https://www.linkedin.com/in/…" className={inputClass} />
+                  </Field>
+                  <Field label="Notes">
+                    <input name="notes" placeholder="e.g. Met at the business club, prefers calls" className={inputClass} />
+                  </Field>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="is_decision_maker" /> Signs off the budget
+                  </label>
+                </ActionForm>
+              </div>
+            </details>
+          </Section>
 
           <Section
             title="In the news"

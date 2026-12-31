@@ -221,3 +221,71 @@ export async function deleteDeal(dealId: string, _prev: FormState, fd: FormData)
   refresh()
   redirect("/pipeline")
 }
+
+// ── People at the company ──
+
+export async function addContact(dealId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const { org, who } = await ctx()
+  const supabase = createAdminClient()
+  const { data: deal } = await supabase.from("deals").select("id, partner_id, prospect_id").eq("id", dealId).eq("organisation_id", org).maybeSingle()
+  if (!deal) return { ok: false, message: "That deal no longer exists." }
+  const name = str(fd, "name", 120)
+  if (!name) return { ok: false, message: "Add their name." }
+  const mail = readEmail(fd, "email")
+  if (!mail.ok) return { ok: false, message: "That email address doesn't look right." }
+  const linkedin = str(fd, "linkedin_url", 300)
+  if (linkedin && !/^https?:\/\//.test(linkedin)) return { ok: false, message: "The LinkedIn link should start with https://" }
+  const { error } = await supabase.from("contacts").insert({
+    organisation_id: org,
+    partner_id: deal.partner_id,
+    prospect_id: deal.partner_id ? null : deal.prospect_id,
+    name,
+    role: optStr(fd, "role", 120),
+    email: mail.value,
+    phone: optStr(fd, "phone", 40),
+    linkedin_url: linkedin || null,
+    notes: optStr(fd, "notes", 1000),
+    is_decision_maker: fd.get("is_decision_maker") === "on",
+    created_by: who,
+  })
+  if (error) return { ok: false, message: "Couldn't save the contact." }
+  refresh(dealId)
+  if (deal.partner_id) revalidatePath(`/partners/${deal.partner_id}`)
+  return { ok: true, message: `Added ${name}.` }
+}
+
+export async function removeContact(dealId: string, contactId: string) {
+  const { org } = await ctx()
+  await createAdminClient().from("contacts").delete().eq("id", contactId).eq("organisation_id", org)
+  refresh(dealId)
+}
+
+// ── Season targets ──
+
+export async function saveTargets(seasonStart: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const { org, who } = await ctx()
+  if (!/^\d{4}-07-01$/.test(seasonStart)) return { ok: false, message: "Unknown season." }
+  const supabase = createAdminClient()
+  const rows: { owner_name: string | null; amount: number }[] = []
+  const club = parseMoney(str(fd, "club", 30))
+  if (club !== null) {
+    if (!Number.isFinite(club) || club < 0) return { ok: false, message: "The club target should be a number, e.g. 250000." }
+    rows.push({ owner_name: null, amount: club })
+  }
+  for (const [k, v] of fd.entries()) {
+    if (!k.startsWith("owner:")) continue
+    const owner = k.slice(6).slice(0, 120)
+    const n = parseMoney(String(v).trim())
+    if (n === null) continue
+    if (!Number.isFinite(n) || n < 0) return { ok: false, message: `The target for ${owner} should be a number.` }
+    rows.push({ owner_name: owner, amount: n })
+  }
+  const newOwner = str(fd, "new_owner", 120)
+  const newAmount = parseMoney(str(fd, "new_amount", 30))
+  if (newOwner && newAmount !== null && Number.isFinite(newAmount)) rows.push({ owner_name: newOwner, amount: newAmount })
+  await supabase.from("sales_targets").delete().eq("organisation_id", org).eq("season_start", seasonStart)
+  if (rows.length) await supabase.from("sales_targets").insert(rows.map((r) => ({ organisation_id: org, season_start: seasonStart, ...r })))
+  await logActivity({ org, actor: who, action: "targets.updated", entity: "settings", summary: `Updated sales targets for the season starting ${seasonStart}` })
+  refresh()
+  return { ok: true, message: rows.length ? "Targets saved." : "Targets cleared." }
+}

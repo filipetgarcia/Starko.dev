@@ -21,7 +21,7 @@ import { currencySymbol } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 
-import { createDeal } from "./actions"
+import { createDeal, saveTargets } from "./actions"
 
 export const metadata: Metadata = { title: "Pipeline" }
 
@@ -37,9 +37,11 @@ export default async function PipelinePage({ searchParams }: PageProps<"/pipelin
   const org = workspace.organisation!.id
   const created = await ensureRenewals(org)
   const supabase = createAdminClient()
-  const [{ data }, { data: partners }] = await Promise.all([
+  const seasonStart0 = `${Number(todayIso().slice(5, 7)) >= 7 ? todayIso().slice(0, 4) : Number(todayIso().slice(0, 4)) - 1}-07-01`
+  const [{ data }, { data: partners }, { data: targetRows }] = await Promise.all([
     supabase.from("deals").select(DEAL_COLUMNS).eq("organisation_id", org).order("expected_close", { nullsFirst: false }),
     supabase.from("partners").select("id, name").eq("organisation_id", org).order("name"),
+    supabase.from("sales_targets").select("owner_name, amount").eq("organisation_id", org).eq("season_start", seasonStart0),
   ])
   const deals = (data ?? []) as unknown as Deal[]
   const today = todayIso()
@@ -57,6 +59,19 @@ export default async function PipelinePage({ searchParams }: PageProps<"/pipelin
     .sort((a, b) => (a.next_step_due ?? "").localeCompare(b.next_step_due ?? ""))
   const noStep = open.filter((d) => !d.next_step)
 
+  // Signed this season against target, for the club and each seller.
+  const wonValue = won.reduce((n, d) => n + Number(d.annual_value ?? 0), 0)
+  const clubTarget = Number((targetRows ?? []).find((t) => !t.owner_name)?.amount ?? 0)
+  const owners = [...new Set([...deals.map((d) => d.owner_name).filter(Boolean), ...(targetRows ?? []).map((t) => t.owner_name).filter(Boolean)] as string[])].sort()
+  const byOwner = owners.map((o) => ({
+    owner: o,
+    target: Number((targetRows ?? []).find((t) => t.owner_name === o)?.amount ?? 0),
+    signed: won.filter((d) => d.owner_name === o).reduce((n, d) => n + Number(d.annual_value ?? 0), 0),
+    weighted: open.filter((d) => d.owner_name === o).reduce((n, d) => n + (Number(d.annual_value ?? 0) * stageChance(d.stage)) / 100, 0),
+  }))
+  const pct = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0)
+  const seasonLabel = `${seasonStart.slice(0, 4)}/${String(Number(seasonStart.slice(0, 4)) + 1).slice(2)}`
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -72,7 +87,11 @@ export default async function PipelinePage({ searchParams }: PageProps<"/pipelin
           value={renewals.length}
           detail={renewals.length ? `${money(renewals.reduce((n, d) => n + Number(d.annual_value ?? 0), 0))} up for renewal` : "None due in the next six months"}
         />
-        <Stat label="Won this season" value={money(won.reduce((n, d) => n + Number(d.annual_value ?? 0), 0))} detail={won.length === 1 ? "1 deal" : `${won.length} deals`} />
+        <Stat
+          label="Won this season"
+          value={money(wonValue)}
+          detail={clubTarget ? `${pct(wonValue, clubTarget)}% of the ${money(clubTarget)} target` : won.length === 1 ? "1 deal" : `${won.length} deals`}
+        />
       </div>
 
       {created > 0 && (
@@ -237,6 +256,66 @@ export default async function PipelinePage({ searchParams }: PageProps<"/pipelin
         ) : (
           <Empty>Nothing closed yet.</Empty>
         )}
+      </Section>
+      <Section
+        title={`Targets, ${seasonLabel} season`}
+        description="New and renewed revenue signed this season (per year), against what you're aiming for. Deals count for whoever owns them."
+        flush
+      >
+        <ul className="divide-y">
+          <li className="px-4 py-3">
+            <div className="flex items-baseline justify-between gap-2 text-sm">
+              <span className="font-medium">Whole club</span>
+              <span className="tabular-nums">
+                {money(wonValue)} <span className="text-muted-foreground">{clubTarget ? `of ${money(clubTarget)}` : "· no target set"}</span>
+              </span>
+            </div>
+            {clubTarget > 0 && (
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-primary" style={{ width: `${pct(wonValue, clubTarget)}%` }} />
+              </div>
+            )}
+          </li>
+          {byOwner.map((o) => (
+            <li key={o.owner} className="px-4 py-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                <span>{o.owner}</span>
+                <span className="tabular-nums">
+                  {money(o.signed)} <span className="text-muted-foreground">{o.target ? `of ${money(o.target)}` : "· no target"}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">+ {money(o.weighted)} weighted in the pipeline</span>
+                </span>
+              </div>
+              {o.target > 0 && (
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${pct(o.signed, o.target)}%` }} />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <details className="border-t">
+          <summary className="cursor-pointer px-4 py-3 text-xs text-muted-foreground hover:text-foreground">Set targets</summary>
+          <div className="px-4 pb-4">
+            <ActionForm action={saveTargets.bind(null, seasonStart)} submitLabel="Save targets">
+              <Field label="Whole club, per year">
+                <input name="club" inputMode="decimal" defaultValue={clubTarget || ""} placeholder={`e.g. ${currencySymbol(currency)}250,000`} className={inputClass} />
+              </Field>
+              {owners.map((o) => (
+                <Field key={o} label={o}>
+                  <input name={`owner:${o}`} inputMode="decimal" defaultValue={byOwner.find((b) => b.owner === o)?.target || ""} className={inputClass} />
+                </Field>
+              ))}
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Field label="Add a seller">
+                  <input name="new_owner" placeholder="Name, as on their deals" className={inputClass} />
+                </Field>
+                <Field label="Their target">
+                  <input name="new_amount" inputMode="decimal" className={inputClass} />
+                </Field>
+              </div>
+            </ActionForm>
+          </div>
+        </details>
       </Section>
     </div>
   )

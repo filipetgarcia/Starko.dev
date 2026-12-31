@@ -93,7 +93,7 @@ export default async function FixturesPage() {
               )}
             </div>
             <span className="hidden text-xs text-muted-foreground sm:inline">
-              {f.obligations.length} deliverables · {f.activations.length} activations
+              {f.obligations.length} {f.obligations.length === 1 ? "deliverable" : "deliverables"} · {f.activations.length} {f.activations.length === 1 ? "activation" : "activations"}
             </span>
             {open > 0 ? <Badge variant="secondary">{open} open</Badge> : f.obligations.length ? <Badge variant="outline">All delivered</Badge> : null}
             <Link href={`/fixtures/${f.id}`} className="text-xs font-medium text-primary hover:underline">
