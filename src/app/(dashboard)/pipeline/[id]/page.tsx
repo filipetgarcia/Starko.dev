@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import { ExternalLink } from "lucide-react"
 
 import { ActionForm, Field } from "@/components/action-form"
+import { dealCategory, findClashes } from "@/lib/exclusivity"
 import { Empty, PageHeader, Section, Stat, inputClass, selectClass, textareaClass } from "@/components/page-header"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { fmtDate, fmtDateTime, relativeDue, todayIso } from "@/lib/format"
@@ -61,6 +62,7 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
   const [healthMap, valueMap] = deal.partner_id
     ? await Promise.all([getPartnerHealth(org, deal.partner_id), getValueDelivered(org, { from: seasonOf(todayIso()).from, to: todayIso() }, deal.partner_id)])
     : [null, null]
+  const clashes = OPEN_STAGES.includes(deal.stage) ? await findClashes(org, dealCategory(deal), deal.partner_id) : []
   const health = deal.partner_id ? healthMap?.get(deal.partner_id) : undefined
   const value = deal.partner_id ? valueMap?.get(deal.partner_id) : undefined
 
@@ -93,6 +95,13 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
           ) : undefined
         }
       />
+
+      {clashes.map((c) => (
+        <p key={c.contractId} className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <span className="font-medium">Category clash:</span> {c.partner} is your exclusive {c.category.toLowerCase()} partner until {fmtDate(c.endsOn)}{" "}
+          (<Link href={`/contracts/${c.contractId}`} className="underline">{c.contractTitle}</Link>). Check their contract before going further with {name}.
+        </p>
+      ))}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Value per year" value={money(deal.annual_value)} detail={isOpen ? `${stageChance(deal.stage)}% chance at this stage` : undefined} />

@@ -11,6 +11,7 @@ export type ContractValues = {
   status: string
   notes: string | null
   track_from: string | null
+  category_exclusive?: boolean
 }
 
 export function ContractFields({
@@ -71,6 +72,13 @@ export function ContractFields({
       >
         <input name="track_from" type="date" defaultValue={c?.track_from ?? today} className={inputClass} />
       </Field>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="category_exclusive" defaultChecked={c?.category_exclusive ?? false} className="mt-0.5" />
+        <span>
+          Exclusive in their business category
+          <span className="block text-xs text-muted-foreground">Starko warns you before you pitch to or sign a competitor while this contract is active.</span>
+        </span>
+      </label>
       <Field label="Notes">
         <textarea name="notes" rows={2} defaultValue={c?.notes ?? ""} className={textareaClass} />
       </Field>

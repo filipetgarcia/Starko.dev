@@ -14,9 +14,11 @@ import { STATUS_LABELS, STATUS_STYLE, lineTotal, loadProposal, totals } from "@/
 import { seasonOf } from "@/lib/reports"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getRates } from "@/lib/valuation"
+import { dealCategory, findClashes } from "@/lib/exclusivity"
+import { freeOf, getInventoryPicture } from "@/lib/inventory"
 import { getWorkspace } from "@/lib/workspace"
 
-import { addLine, deleteProposal, markSent, redraftIntro, removeLine, updateLine, updateProposal } from "../actions"
+import { addLine, deleteProposal, draftContract, markSent, redraftIntro, removeLine, updateLine, updateProposal } from "../actions"
 
 export const metadata: Metadata = { title: "Proposal" }
 
@@ -48,6 +50,21 @@ export default async function ProposalPage({ params }: PageProps<"/proposals/[id
       .lte("kickoff", `${season.to}T23:59:59Z`),
     getRates(org),
   ])
+  const [picture, clashes, contract] = await Promise.all([
+    getInventoryPicture(org, { excludeProposalId: p.id }),
+    findClashes(org, dealCategory(deal), deal?.partner_id),
+    p.contract_id
+      ? supabase.from("contracts").select("id, status, title").eq("id", p.contract_id).maybeSingle().then((r) => r.data)
+      : Promise.resolve(null),
+  ])
+  const pics = new Map(picture.items.map((i) => [i.id, i]))
+  // Per line: how much of that inventory is free once what's sold and pencilled in elsewhere is counted.
+  const shortOf = (l: { inventory_item_id: string | null; quantity: number }) => {
+    const pic = l.inventory_item_id ? pics.get(l.inventory_item_id) : undefined
+    if (!pic) return null
+    const free = freeOf(pic)
+    return l.quantity > free ? { free: Math.max(0, free), unit: pic.unit, holds: pic.holds.length } : null
+  }
   const money = (n: number) => formatMoney(n, club.currency)
   const t = totals(lines, p.discount_pct, p.years)
   const host = (await headers()).get("host")
@@ -96,6 +113,13 @@ export default async function ProposalPage({ params }: PageProps<"/proposals/[id
         </p>
       )}
 
+      {clashes.map((c) => (
+        <p key={c.contractId} className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <span className="font-medium">Category clash:</span> {c.partner} is your exclusive {c.category.toLowerCase()} partner until {fmtDate(c.endsOn)}{" "}
+          (<Link href={`/contracts/${c.contractId}`} className="underline">{c.contractTitle}</Link>). Check their contract before selling to {company?.name ?? "this company"}.
+        </p>
+      ))}
+
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Per year" value={money(t.perYear)} detail={t.discount ? `${money(t.list)} less ${Number(p.discount_pct)}% (${money(t.discount)})` : "No discount"} />
         <Stat label={`Total over ${p.years} ${p.years === 1 ? "year" : "years"}`} value={money(t.total)} />
@@ -122,6 +146,12 @@ export default async function ProposalPage({ params }: PageProps<"/proposals/[id
                         {l.times > 1 ? `${l.times} times ${l.unit_label ? `(${l.unit_label})` : ""} · ` : ""}
                         {money(Number(l.unit_price))} each
                       </span>
+                      {!p.contract_id && shortOf(l) && (
+                        <span className="mt-0.5 block text-xs font-medium text-amber-700">
+                          Only {shortOf(l)!.free} {shortOf(l)!.unit} free a match after what&apos;s sold
+                          {shortOf(l)!.holds ? " and pencilled in for other proposals" : ""}. See Inventory.
+                        </span>
+                      )}
                     </span>
                     <span className="tabular-nums">{money(lineTotal(l))}</span>
                     {editable && (
@@ -253,6 +283,27 @@ export default async function ProposalPage({ params }: PageProps<"/proposals/[id
           </div>
           {!lines.length && <p className="text-xs text-muted-foreground">Add something to the package first.</p>}
         </div>
+      </Section>
+
+      <Section
+        title="Contract"
+        description="Turn the package into a draft contract: the rights, the yearly fee and your standard clauses. Deliverables are only created once it's signed."
+      >
+        {contract ? (
+          <p className="text-sm">
+            <Link href={`/contracts/${contract.id}`} className="font-medium underline underline-offset-2">
+              {contract.title}
+            </Link>{" "}
+            <span className="text-muted-foreground">({contract.status === "draft" ? "draft, waiting for signature" : contract.status === "active" ? "signed and active" : "ended"})</span>
+          </p>
+        ) : (
+          <ActionForm action={draftContract.bind(null, p.id)} submitLabel="Draft the contract" className="flex flex-wrap items-end gap-3">
+            <Field label="Contract starts">
+              <input name="starts_on" type="date" defaultValue={todayIso()} className={inputClass} />
+            </Field>
+            {p.status !== "accepted" && <p className="w-full text-xs text-muted-foreground">They haven&apos;t accepted this proposal yet. You can still draft the contract.</p>}
+          </ActionForm>
+        )}
       </Section>
 
       <details className="text-sm">

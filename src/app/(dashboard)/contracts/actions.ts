@@ -72,6 +72,7 @@ function readContract(fd: FormData) {
       status: STATUSES.has(status) ? status : "active",
       notes: optStr(fd, "notes", 2000),
       track_from: isoDate(fd, "track_from"),
+      category_exclusive: fd.get("category_exclusive") === "on",
     },
   }
 }

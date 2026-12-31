@@ -1,11 +1,11 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft } from "lucide-react"
+import { ArrowDown, ArrowLeft, ArrowUp, Printer } from "lucide-react"
 
 import { ActionForm, Field } from "@/components/action-form"
 import { ContractFields, RightFields } from "@/components/contract-fields"
-import { Empty, inputClass, PageHeader, Section, selectClass, Stat } from "@/components/page-header"
+import { Empty, inputClass, PageHeader, Section, selectClass, Stat, textareaClass } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { describeRight, PLACEMENT_LABELS, RIGHT_COLUMNS, type Right } from "@/lib/contracts"
 import { fmtDate, todayIso } from "@/lib/format"
@@ -15,6 +15,18 @@ import { FREQUENCIES, getPayments } from "@/lib/payments"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { addPayment, generateSchedule } from "../../payments/actions"
 import { getWorkspace } from "@/lib/workspace"
+import { CLAUSE_COLUMNS, fillClause, sameWording, type Clause, type ContractClause } from "@/lib/clauses"
+import { findClashes } from "@/lib/exclusivity"
+import { buttonVariants } from "@/components/ui/button"
+import {
+  addClause,
+  addStandardClauses,
+  markSigned,
+  moveContractClause,
+  removeContractClause,
+  resetContractClause,
+  updateContractClause,
+} from "../../clauses/actions"
 
 import { addRight, deleteContract, deleteRight, syncNow, updateContract, updateRight } from "../actions"
 
@@ -31,17 +43,32 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
   const supabase = createAdminClient()
   const { data: contract } = await supabase
     .from("contracts")
-    .select("id, title, starts_on, ends_on, annual_value, status, notes, track_from, partner_id, partners(name)")
+    .select("id, title, starts_on, ends_on, annual_value, status, notes, track_from, partner_id, category_exclusive, signed_on, proposal_id, partners(name, category)")
     .eq("id", id)
     .eq("organisation_id", org)
     .maybeSingle()
   if (!contract) notFound()
 
-  const [{ data: rightsData }, { data: inventory }, payments] = await Promise.all([
+  const partnerInfo = contract.partners as unknown as { name: string; category: string | null }
+  const [{ data: rightsData }, { data: inventory }, payments, { data: clauseData }, { data: libraryData }, clashes] = await Promise.all([
     supabase.from("contract_rights").select(RIGHT_COLUMNS).eq("contract_id", id).order("position"),
     supabase.from("inventory_items").select("id, name, unit").eq("organisation_id", org).order("name"),
     getPayments(org, { contractId: id }),
+    supabase.from("contract_clauses").select("id, clause_id, title, body, position").eq("contract_id", id).order("position").order("created_at"),
+    supabase.from("clauses").select(CLAUSE_COLUMNS).eq("organisation_id", org).order("position").order("title"),
+    contract.status === "ended" ? Promise.resolve([]) : findClashes(org, partnerInfo.category, contract.partner_id),
   ])
+  const contractClauses = (clauseData ?? []) as ContractClause[]
+  const library = (libraryData ?? []) as Clause[]
+  const libById = new Map(library.map((c) => [c.id, c]))
+  const notYetIn = library.filter((c) => !contractClauses.some((cc) => cc.clause_id === c.id))
+  const fill = {
+    partner: partnerInfo.name,
+    club: workspace.organisation!.name,
+    start: longDate(contract.starts_on),
+    end: longDate(contract.ends_on),
+    fee: contract.annual_value !== null ? formatMoney(Number(contract.annual_value), workspace.organisation!.currency) : "{fee}",
+  }
   const scheduled = payments.reduce((n, p) => n + Number(p.amount), 0)
   const paid = payments.filter((p) => p.status === "paid").reduce((n, p) => n + Number(p.amount), 0)
   const rights = (rightsData ?? []) as Right[]
@@ -72,7 +99,7 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
     done: 0,
     overdue: 0,
   })
-  const partnerName = (contract.partners as unknown as { name: string }).name
+  const partnerName = partnerInfo.name
   const items = inventory ?? []
   const itemName = new Map(items.map((i) => [i.id, i]))
 
@@ -90,6 +117,10 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
             <Badge variant={contract.status === "active" ? "secondary" : "outline"}>
               {contract.status === "active" ? "Active" : contract.status === "draft" ? "Draft" : "Ended"}
             </Badge>
+            {contract.category_exclusive && <Badge variant="outline">Exclusive{partnerInfo.category ? `: ${partnerInfo.category}` : ""}</Badge>}
+            <Link href={`/print/contract/${id}`} target="_blank" className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <Printer /> Print contract
+            </Link>
             {contract.status === "active" && (
               <ActionForm action={syncNow.bind(null, id)} submitLabel="Bring up to date" variant="outline" className="flex items-center gap-2">
                 {null}
@@ -99,10 +130,22 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
         }
       />
 
-      {contract.status === "draft" && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          This is a draft, so no deliverables are created yet. Set it to Active once it&apos;s signed.
+      {clashes.map((c) => (
+        <p key={c.contractId} className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <span className="font-medium">Category clash:</span> {c.partner} is your exclusive {c.category.toLowerCase()} partner until {fmtDate(c.endsOn)}{" "}
+          (<Link href={`/contracts/${c.contractId}`} className="underline">{c.contractTitle}</Link>), and {partnerInfo.name} is in the same category.
         </p>
+      ))}
+
+      {contract.status === "draft" && (
+        <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-end sm:justify-between">
+          <p>This is a draft, so no deliverables are created yet. Print it for signature, then mark it as signed.</p>
+          <ActionForm action={markSigned.bind(null, id)} submitLabel="Mark as signed" className="flex items-end gap-2">
+            <Field label="Signed on">
+              <input name="signed_on" type="date" defaultValue={today} className={`${inputClass} bg-white`} />
+            </Field>
+          </ActionForm>
+        </div>
       )}
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -206,6 +249,118 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
             </div>
           </details>
         </div>
+      </Section>
+
+      <Section
+        title="Clauses"
+        description="Wording from your clause library. Each contract keeps its own copy, and you can see where it differs from the standard."
+        flush
+      >
+        {contractClauses.length ? (
+          <ol className="divide-y">
+            {contractClauses.map((cc, i) => {
+              const lib = cc.clause_id ? libById.get(cc.clause_id) : undefined
+              const state = !cc.clause_id ? "one-off" : !lib ? "removed" : sameWording(lib.body, cc.body) ? "standard" : "changed"
+              return (
+                <li key={cc.id}>
+                  <details>
+                    <summary className="flex cursor-pointer items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/50">
+                      <span className="min-w-0">
+                        <span className="font-medium">
+                          {i + 1}. {cc.title}
+                        </span>
+                        <span className="mt-0.5 line-clamp-2 block text-muted-foreground">{fillClause(cc.body, fill)}</span>
+                      </span>
+                      <span
+                        className={`shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+                          state === "standard"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                            : state === "changed"
+                              ? "border-amber-200 bg-amber-50 text-amber-800"
+                              : "border-border bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {state === "standard" ? "Standard wording" : state === "changed" ? "Differs from the library" : state === "one-off" ? "One-off wording" : "No longer in the library"}
+                      </span>
+                    </summary>
+                    <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-4">
+                      {state === "changed" && lib && (
+                        <div className="rounded-lg border bg-card px-3 py-2 text-sm">
+                          <p className="text-xs font-medium text-muted-foreground">Library wording</p>
+                          <p className="mt-1 whitespace-pre-line">{lib.body}</p>
+                        </div>
+                      )}
+                      <ActionForm action={updateContractClause.bind(null, cc.id)} submitLabel="Save for this contract">
+                        <Field label="Title">
+                          <input name="title" required defaultValue={cc.title} className={inputClass} />
+                        </Field>
+                        <Field label="Wording in this contract">
+                          <textarea name="body" required rows={5} defaultValue={cc.body} className={textareaClass} />
+                        </Field>
+                      </ActionForm>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {state === "changed" && (
+                          <ActionForm action={resetContractClause.bind(null, cc.id)} submitLabel="Use the library wording" variant="outline" className="flex items-center gap-2">
+                            {null}
+                          </ActionForm>
+                        )}
+                        <form action={moveContractClause.bind(null, cc.id, -1)}>
+                          <button type="submit" disabled={i === 0} aria-label="Move up" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                            <ArrowUp />
+                          </button>
+                        </form>
+                        <form action={moveContractClause.bind(null, cc.id, 1)}>
+                          <button type="submit" disabled={i === contractClauses.length - 1} aria-label="Move down" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                            <ArrowDown />
+                          </button>
+                        </form>
+                        <ActionForm action={removeContractClause.bind(null, cc.id)} submitLabel="Remove from this contract" variant="outline" className="flex items-center gap-2">
+                          {null}
+                        </ActionForm>
+                      </div>
+                    </div>
+                  </details>
+                </li>
+              )
+            })}
+          </ol>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+            <p className="text-sm text-muted-foreground">
+              {library.some((c) => c.include_by_default) ? "No clauses yet." : <>No clauses yet. Set up your standard wording in the <Link href="/clauses" className="underline">clause library</Link>.</>}
+            </p>
+            {library.some((c) => c.include_by_default) && (
+              <ActionForm action={addStandardClauses.bind(null, id)} submitLabel="Add the standard clauses" className="flex items-center gap-2">
+                {null}
+              </ActionForm>
+            )}
+          </div>
+        )}
+        <details className="border-t">
+          <summary className="cursor-pointer px-4 py-3 text-xs text-muted-foreground hover:text-foreground">Add a clause</summary>
+          <div className="px-4 pb-4">
+            <ActionForm action={addClause.bind(null, id)} submitLabel="Add clause" resetOnSuccess>
+              <Field label="From the library">
+                <select name="clause_id" defaultValue="" className={selectClass}>
+                  <option value="">None: write a one-off clause below</option>
+                  {notYetIn.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Field label="One-off title">
+                  <input name="title" className={inputClass} />
+                </Field>
+              </div>
+              <Field label="One-off wording" hint="Only for this contract. Ask your lawyer to approve it.">
+                <textarea name="body" rows={3} className={textareaClass} />
+              </Field>
+            </ActionForm>
+          </div>
+        </details>
       </Section>
 
       <div className="grid gap-6 lg:grid-cols-2">

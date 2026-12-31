@@ -8,7 +8,8 @@ import { logActivity } from "@/lib/activity"
 import { addDays, todayIso } from "@/lib/format"
 import { isoDate, str } from "@/lib/form-values"
 import { parseMoney } from "@/lib/money"
-import { draftIntro, loadProposal } from "@/lib/proposals"
+import { addDefaultClauses } from "@/lib/clauses"
+import { draftIntro, loadProposal, totals } from "@/lib/proposals"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getRates } from "@/lib/valuation"
 import { getActionWorkspace } from "@/lib/workspace"
@@ -192,4 +193,134 @@ export async function deleteProposal(proposalId: string, _prev: FormState, fd: F
   await createAdminClient().from("proposals").delete().eq("id", proposalId)
   refresh(undefined, p.deal_id)
   redirect(`/pipeline/${p.deal_id}`)
+}
+
+// Turns a proposal into a draft contract: the partner (created from the prospect if needed),
+// one right per package line, and the club's standard clauses. Nothing is generated until it's signed.
+const ALLOCATION_WORDS: [RegExp, string][] = [
+  [/ticket|seat/i, "tickets"],
+  [/hospitality|box|lounge|table|suite/i, "hospitality"],
+  [/park/i, "parking"],
+  [/experience|visit|mascot|meet|tour/i, "experience"],
+]
+
+function addYears(iso: string, years: number) {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCFullYear(d.getUTCFullYear() + years)
+  d.setUTCDate(d.getUTCDate() - 1)
+  return d.toISOString().slice(0, 10)
+}
+
+export async function draftContract(proposalId: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  const { org, who } = await ctx()
+  const loaded = await loadProposal({ org, id: proposalId })
+  if (!loaded) return { ok: false, message: "That proposal no longer exists." }
+  const { proposal: p, lines, deal } = loaded
+  if (p.contract_id) redirect(`/contracts/${p.contract_id}`)
+  if (!lines.length) return { ok: false, message: "Add something to the package first." }
+  if (!deal) return { ok: false, message: "This proposal isn't linked to a deal any more." }
+  const supabase = createAdminClient()
+
+  // Who the contract is with.
+  let partnerId = deal.partner_id as string | null
+  const prospect = deal.prospects as unknown as { id: string; name: string; contact_name: string | null; contact_email: string | null; sector: string | null; partner_id: string | null } | null
+  if (!partnerId && prospect?.partner_id) partnerId = prospect.partner_id
+  if (!partnerId && prospect) {
+    const { data: existing } = await supabase.from("partners").select("id").eq("organisation_id", org).ilike("name", prospect.name).maybeSingle()
+    if (existing) partnerId = existing.id
+    else {
+      const { data: created } = await supabase
+        .from("partners")
+        .insert({ organisation_id: org, name: prospect.name, contact_name: prospect.contact_name, contact_email: prospect.contact_email, category: prospect.sector })
+        .select("id")
+        .single()
+      partnerId = created?.id ?? null
+      if (partnerId)
+        await logActivity({ org, actor: who, action: "partner.created", entity: "partner", entityId: partnerId, partnerId, summary: `Added ${prospect.name} as a partner from their proposal` })
+    }
+    if (partnerId) {
+      await supabase.from("prospects").update({ partner_id: partnerId }).eq("id", prospect.id)
+      await supabase.from("deals").update({ partner_id: partnerId, updated_at: new Date().toISOString() }).eq("id", deal.id)
+    }
+  }
+  if (!partnerId) return { ok: false, message: "Couldn't work out who the contract is with." }
+
+  const starts = isoDate(fd, "starts_on") ?? todayIso()
+  const ends = addYears(starts, p.years)
+  const perYear = totals(lines, p.discount_pct, 1).perYear
+  const { data: contract, error } = await supabase
+    .from("contracts")
+    .insert({
+      organisation_id: org,
+      partner_id: partnerId,
+      title: p.title,
+      starts_on: starts,
+      ends_on: ends,
+      annual_value: Math.round(perYear * 100) / 100,
+      status: "draft",
+      track_from: starts,
+      proposal_id: p.id,
+      notes: `Drafted from the proposal "${p.title}"${p.status === "accepted" && p.responder_name ? `, accepted by ${p.responder_name}` : ""}.`,
+    })
+    .select("id")
+    .single()
+  if (error || !contract) return { ok: false, message: "Couldn't create the contract. Try again." }
+
+  const factor = 1 - Number(p.discount_pct) / 100
+  const rights = lines.map((l, i) => {
+    const each = Math.round(Number(l.unit_price) * factor * 100) / 100
+    if (l.inventory_item_id) {
+      return {
+        organisation_id: org,
+        contract_id: contract.id,
+        kind: "deliverable",
+        title: l.description,
+        cadence: l.times > 1 ? "per_home_match" : "per_season",
+        quantity: 1,
+        placement: l.placement,
+        requires_asset: true,
+        inventory_item_id: l.inventory_item_id,
+        units: l.quantity,
+        unit_value: each * l.quantity,
+        position: i,
+      }
+    }
+    const kind = ALLOCATION_WORDS.find(([re]) => re.test(l.description))?.[1] ?? (l.placement === "hospitality" ? "hospitality" : null)
+    if (kind) {
+      return {
+        organisation_id: org,
+        contract_id: contract.id,
+        kind: "allocation",
+        title: l.description,
+        cadence: "per_season",
+        quantity: Math.min(1000, l.quantity * l.times),
+        placement: kind === "hospitality" ? "hospitality" : null,
+        requires_asset: false,
+        allocation_kind: kind,
+        unit_value: each,
+        position: i,
+      }
+    }
+    return {
+      organisation_id: org,
+      contract_id: contract.id,
+      kind: "deliverable",
+      title: l.quantity > 1 ? `${l.quantity} × ${l.description}` : l.description,
+      cadence: l.times > 1 ? "per_home_match" : "per_season",
+      quantity: 1,
+      placement: l.placement ?? "other",
+      requires_asset: false,
+      unit_value: each * l.quantity,
+      position: i,
+    }
+  })
+  await supabase.from("contract_rights").insert(rights)
+  const clauses = await addDefaultClauses(org, contract.id)
+  await supabase.from("proposals").update({ contract_id: contract.id, updated_at: new Date().toISOString() }).eq("id", p.id)
+  await supabase.from("deal_activities").insert({ organisation_id: org, deal_id: deal.id, kind: "system", body: `Contract drafted from the proposal (${rights.length} rights, ${clauses} standard clauses). Next: send it for signature.`, created_by: who })
+  await supabase.from("deals").update({ next_step: "Send the contract for signature", updated_at: new Date().toISOString() }).eq("id", deal.id).neq("stage", "won")
+  await logActivity({ org, actor: who, action: "contract.created", entity: "contract", entityId: contract.id, partnerId, summary: `Drafted contract "${p.title}" from its proposal` })
+  refresh(p.id, deal.id)
+  for (const path of ["/contracts", "/inventory", "/partners"]) revalidatePath(path)
+  redirect(`/contracts/${contract.id}`)
 }

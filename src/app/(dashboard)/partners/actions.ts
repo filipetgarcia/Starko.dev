@@ -244,6 +244,7 @@ function readPartner(formData: FormData) {
     row: {
       name,
       tier: optStr(formData, "tier", 80),
+      category: optStr(formData, "category", 80),
       contact_name: optStr(formData, "contact_name", 120),
       contact_email: mail.ok ? mail.value : null,
       contract_end: isoDate(formData, "contract_end"),

@@ -39,12 +39,12 @@ export type Deal = {
   closed_at: string | null
   created_at: string
   updated_at: string
-  partners: { name: string } | null
-  prospects: { name: string } | null
+  partners: { name: string; category?: string | null } | null
+  prospects: { name: string; sector?: string | null } | null
 }
 
 export const DEAL_COLUMNS =
-  "id, kind, title, partner_id, prospect_id, contract_id, stage, annual_value, expected_close, next_step, next_step_due, owner_name, lost_reason, source, closed_at, created_at, updated_at, partners(name), prospects(name)"
+  "id, kind, title, partner_id, prospect_id, contract_id, stage, annual_value, expected_close, next_step, next_step_due, owner_name, lost_reason, source, closed_at, created_at, updated_at, partners(name, category), prospects(name, sector)"
 
 export const companyName = (d: Pick<Deal, "partners" | "prospects">) => d.partners?.name ?? d.prospects?.name ?? "Unknown"
 

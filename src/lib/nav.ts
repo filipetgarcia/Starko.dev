@@ -25,6 +25,7 @@ import {
   Settings,
   Users,
   type LucideIcon,
+  ScrollText,
 } from "lucide-react"
 
 export type NavItem = { title: string; href: string; icon: LucideIcon }
@@ -54,6 +55,7 @@ export const navGroups: NavGroup[] = [
     label: "Commercial",
     items: [
       { title: "Contracts", href: "/contracts", icon: FileSignature },
+      { title: "Clause library", href: "/clauses", icon: ScrollText },
       { title: "Inventory", href: "/inventory", icon: Boxes },
       { title: "Hospitality", href: "/hospitality", icon: Wine },
       { title: "Payments", href: "/payments", icon: Banknote },

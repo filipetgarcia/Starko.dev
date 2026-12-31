@@ -37,6 +37,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   partner: "Partners",
   fixture: "Fixtures",
   contract: "Contracts",
+  clause: "Clause library",
   right: "Contract rights",
   payment: "Payments",
   deal: "Pipeline",

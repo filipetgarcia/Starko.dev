@@ -49,10 +49,11 @@ export type Proposal = {
   response_note: string | null
   created_by: string | null
   created_at: string
+  contract_id: string | null
 }
 
 export const PROPOSAL_COLUMNS =
-  "id, deal_id, token, title, intro, years, discount_pct, valid_until, status, sent_at, viewed_at, responded_at, responder_name, response_note, created_by, created_at"
+  "id, deal_id, token, title, intro, years, discount_pct, valid_until, status, sent_at, viewed_at, responded_at, responder_name, response_note, created_by, created_at, contract_id"
 export const LINE_COLUMNS = "id, inventory_item_id, description, placement, quantity, times, unit_label, unit_price, position"
 
 export const lineTotal = (l: Pick<Line, "quantity" | "times" | "unit_price">) => l.quantity * l.times * Number(l.unit_price)
@@ -75,7 +76,7 @@ export async function loadProposal(where: { org: string; id: string } | { token:
     supabase.from("proposal_lines").select(LINE_COLUMNS).eq("proposal_id", p.id).order("position"),
     supabase
       .from("deals")
-      .select("id, title, stage, kind, partner_id, prospect_id, partners(name, contact_name, contact_email), prospects(name, contact_name, contact_email, sector, website)")
+      .select("id, title, stage, kind, partner_id, prospect_id, partners(name, contact_name, contact_email, category), prospects(id, name, contact_name, contact_email, sector, website, partner_id)")
       .eq("id", p.deal_id)
       .maybeSingle(),
     supabase.from("organisations").select("id, name, currency").eq("id", p.organisation_id).single(),

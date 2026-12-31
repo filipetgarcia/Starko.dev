@@ -3,7 +3,10 @@ import type { Metadata } from "next"
 import { ActionForm, Field } from "@/components/action-form"
 import { Empty, inputClass, PageHeader, Section, selectClass } from "@/components/page-header"
 import { PLACEMENT_LABELS } from "@/lib/contracts"
-import { addDays, fmtDay, todayIso } from "@/lib/format"
+import Link from "next/link"
+
+import { fmtDate, fmtDay } from "@/lib/format"
+import { freeOf, getInventoryPicture } from "@/lib/inventory"
 import { currencySymbol, formatMoney } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { ALLOCATION_RATE_KEYS, getRates, PLACEMENT_RATE_KEYS } from "@/lib/valuation"
@@ -49,40 +52,15 @@ export default async function InventoryPage() {
   const org = workspace.organisation!.id
   const supabase = createAdminClient()
   const currency = workspace.organisation!.currency
-  const [{ data: itemsData }, { data: fixtures }, rates] = await Promise.all([
+  const [{ data: itemsData }, picture, rates] = await Promise.all([
     supabase.from("inventory_items").select("id, name, placement, unit, capacity_per_match, notes, rate").eq("organisation_id", org).order("name"),
-    supabase
-      .from("fixtures")
-      .select("id, opponent, kickoff, competition")
-      .eq("organisation_id", org)
-      .eq("is_home", true)
-      .gte("kickoff", `${addDays(todayIso(), -1)}T00:00:00Z`)
-      .order("kickoff")
-      .limit(8),
+    getInventoryPicture(org),
     getRates(org),
   ])
   const items = (itemsData ?? []) as Item[]
-  const fixtureIds = (fixtures ?? []).map((f) => f.id)
-  const { data: uses } = fixtureIds.length && items.length
-    ? await supabase
-        .from("obligations")
-        .select("fixture_id, partners(name), contract_rights!inner(inventory_item_id, units)")
-        .eq("organisation_id", org)
-        .in("fixture_id", fixtureIds)
-        .not("contract_rights.inventory_item_id", "is", null)
-    : { data: [] }
-
-  // item → fixture → { used, partners }
-  const grid = new Map<string, { used: number; partners: Set<string> }>()
-  for (const u of uses ?? []) {
-    const right = u.contract_rights as unknown as { inventory_item_id: string; units: number | null }
-    const k = `${right.inventory_item_id}|${u.fixture_id}`
-    const cell = grid.get(k) ?? { used: 0, partners: new Set<string>() }
-    cell.used += right.units ?? 1
-    const name = (u.partners as unknown as { name: string } | null)?.name
-    if (name) cell.partners.add(name)
-    grid.set(k, cell)
-  }
+  const fixtures = picture.fixtures
+  const pics = new Map(picture.items.map((p) => [p.id, p]))
+  const holds = picture.items.flatMap((p) => p.holds.map((h) => ({ ...h, item: p.name, unit: p.unit, free: freeOf(p) })))
 
   return (
     <div className="flex flex-col gap-6">
@@ -93,7 +71,7 @@ export default async function InventoryPage() {
 
       <Section
         title="Sold vs available, next home matches"
-        description="Each cell shows what's used out of what's available. Hover for which partners use it."
+        description="Each cell shows what's sold out of what's available, plus what's pencilled in by proposals that are out with prospects. Hover for which partners use it."
         flush
       >
         {items.length && fixtures?.length ? (
@@ -120,23 +98,31 @@ export default async function InventoryPage() {
                       </span>
                     </td>
                     {fixtures.map((f) => {
-                      const cell = grid.get(`${i.id}|${f.id}`)
+                      const pic = pics.get(i.id)
+                      const cell = pic?.sold.get(f.id)
                       const used = cell?.used ?? 0
+                      const held = pic?.held ?? 0
                       const pct = Math.min(100, (used / i.capacity_per_match) * 100)
+                      const heldPct = Math.max(0, Math.min(100 - pct, (held / i.capacity_per_match) * 100))
                       const over = used > i.capacity_per_match
+                      const tight = !over && used + held > i.capacity_per_match
                       return (
                         <td key={f.id} className="p-3 align-top" title={cell ? [...cell.partners].join(", ") : "Nothing sold"}>
                           <span className={`tabular-nums ${over ? "font-medium text-destructive" : ""}`}>
                             {used}/{i.capacity_per_match}
                           </span>
-                          <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted">
-                            <span
-                              className={`block h-full rounded-full ${over ? "bg-destructive" : "bg-primary"}`}
-                              style={{ width: `${pct}%` }}
-                            />
+                          <span className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted">
+                            <span className={`block h-full ${over ? "bg-destructive" : "bg-primary"}`} style={{ width: `${pct}%` }} />
+                            <span className="block h-full bg-amber-400" style={{ width: `${heldPct}%` }} />
                           </span>
-                          <span className="mt-1 block text-xs text-muted-foreground">
-                            {over ? `${used - i.capacity_per_match} oversold` : `${i.capacity_per_match - used} left`}
+                          <span className={`mt-1 block text-xs ${tight ? "text-amber-700" : "text-muted-foreground"}`}>
+                            {over
+                              ? `${used - i.capacity_per_match} oversold`
+                              : held
+                                ? tight
+                                  ? `${held} pencilled in, ${used + held - i.capacity_per_match} too many`
+                                  : `${i.capacity_per_match - used - held} free, ${held} pencilled in`
+                                : `${i.capacity_per_match - used} left`}
                           </span>
                         </td>
                       )
@@ -148,6 +134,32 @@ export default async function InventoryPage() {
           </div>
         ) : (
           <Empty>{items.length ? "No upcoming home matches in Fixtures." : "Add your inventory below to see what's left to sell."}</Empty>
+        )}
+      </Section>
+
+      <Section
+        title="Pencilled in"
+        description="Proposals that are out with prospects, or accepted and waiting for a contract. They stop counting once they're declined, expire or become a contract."
+        flush
+      >
+        {holds.length ? (
+          <ul className="divide-y">
+            {holds.map((h) => (
+              <li key={`${h.proposalId}-${h.itemId}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                <span className="min-w-0">
+                  <Link href={`/proposals/${h.proposalId}`} className="font-medium hover:underline">
+                    {h.company}: {h.units} {h.unit} of {h.item}
+                  </Link>
+                  <span className="block text-xs text-muted-foreground">
+                    {h.title} · {h.status === "accepted" ? "accepted, waiting for a contract" : h.validUntil ? `open until ${fmtDate(h.validUntil)}` : "open, no expiry date"}
+                  </span>
+                </span>
+                {h.free < 0 && <span className="text-xs font-medium text-amber-700">Over by {-h.free} if every open proposal is accepted</span>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>Nothing pencilled in. Lines from your inventory in sent proposals show up here.</Empty>
         )}
       </Section>
 
