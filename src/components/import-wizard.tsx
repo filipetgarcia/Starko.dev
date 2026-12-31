@@ -264,7 +264,7 @@ export function ImportWizard({ initialKind = "partners" }: { initialKind?: Impor
             <h2 className="text-sm font-semibold">3. Check the columns</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               We&apos;ve matched what we could. Change any that are wrong, and set columns you don&apos;t need to &quot;Ignore&quot;.{" "}
-              {body.length} rows found.
+              {body.length === 1 ? "1 row found." : `${body.length} rows found.`}
             </p>
             {missing.length > 0 && (
               <p className="mt-2 text-sm text-destructive">Still needed: {missing.map((f) => f.label).join(", ")}.</p>
@@ -350,7 +350,7 @@ export function ImportWizard({ initialKind = "partners" }: { initialKind?: Impor
             </Button>
             <Button type="button" size="sm" disabled={pending || missing.length > 0 || !!done} onClick={() => go(true)}>
               {pending && <Loader2 className="animate-spin" />}
-              Import {body.length} rows
+              {body.length === 1 ? "Import 1 row" : `Import ${body.length} rows`}
             </Button>
           </div>
 

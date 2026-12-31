@@ -341,7 +341,7 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
     problems: problems.slice(0, 100),
   }
   if (!input.commit) {
-    result.message = ready ? `${ready} of ${rows.length} rows are ready to import.` : "Nothing here can be imported yet."
+    result.message = ready ? rows.length === 1 ? "The row is ready to import." : `${ready} of ${rows.length} rows ${ready === 1 ? "is" : "are"} ready to import.` : "Nothing here can be imported yet."
     return result
   }
   if (!ready) return { ...result, ok: false, message: "Nothing to import. Fix the rows listed below and try again." }
