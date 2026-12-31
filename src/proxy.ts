@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { createServerClient } from "@supabase/ssr"
 
 // Pages anyone can open: sign-in, partner hubs (protected by their own long token) and the cron job.
-const PUBLIC = ["/login", "/signup", "/auth", "/hub", "/u", "/api/cron"]
+const PUBLIC = ["/login", "/signup", "/auth", "/hub", "/u", "/p", "/api/cron"]
 
 export async function proxy(request: NextRequest) {
   // Demo mode: no login, nothing to do.

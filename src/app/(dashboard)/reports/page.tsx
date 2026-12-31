@@ -5,7 +5,9 @@ import { ChevronRight } from "lucide-react"
 import { Empty, PageHeader, Section } from "@/components/page-header"
 import { todayIso } from "@/lib/format"
 import { PERIOD_OPTIONS, readPeriod } from "@/lib/reports"
+import { formatMoney } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { getValueDelivered } from "@/lib/valuation"
 import { getWorkspace } from "@/lib/workspace"
 
 export const metadata: Metadata = { title: "Reports" }
@@ -18,7 +20,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
   const org = workspace.organisation!.id
   const period = readPeriod(await searchParams)
   const supabase = createAdminClient()
-  const [{ data: partners }, { data: obligations }] = await Promise.all([
+  const valueTo = period.to < todayIso() ? period.to : todayIso()
+  const [{ data: partners }, { data: obligations }, values] = await Promise.all([
     supabase.from("partners").select("id, name, tier").eq("organisation_id", org).order("name"),
     supabase
       .from("obligations")
@@ -26,7 +29,9 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
       .eq("organisation_id", org)
       .gte("due_date", period.from)
       .lte("due_date", period.to),
+    getValueDelivered(org, { from: period.from, to: valueTo }),
   ])
+  const currency = workspace.organisation!.currency
 
   const today = todayIso()
   const stats = new Map<string, { total: number; delivered: number; proof: number; signed: number; overdue: number }>()
@@ -107,6 +112,12 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                           <span className="block text-sm font-medium text-foreground tabular-nums">{s.signed}</span>
                           signed off
                         </span>
+                        {values.get(p.id)?.total ? (
+                          <span>
+                            <span className="block text-sm font-medium text-foreground tabular-nums">{formatMoney(values.get(p.id)!.total, currency)}</span>
+                            {values.get(p.id)!.ratio ? `value · ${values.get(p.id)!.ratio!.toFixed(1)}× fee` : "value"}
+                          </span>
+                        ) : null}
                         <span>
                           <span className={`block text-sm font-medium tabular-nums ${s.overdue ? "text-destructive" : "text-foreground"}`}>
                             {s.overdue}

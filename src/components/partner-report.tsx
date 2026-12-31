@@ -2,6 +2,7 @@ import { CheckCircle2, CircleAlert, Clock, MessageSquareWarning } from "lucide-r
 
 import { PrintButton } from "@/components/print-button"
 import { fmtDate, fmtDateTime, fmtDay } from "@/lib/format"
+import { formatMoney } from "@/lib/money"
 import { PERIOD_OPTIONS, type PartnerReport } from "@/lib/reports"
 
 const fmtLong = (iso: string) =>
@@ -11,6 +12,11 @@ const PLACEMENT: Record<string, string> = {
   led: "LED boards",
   in_bowl: "In-bowl screen",
   concourse: "Concourse screens",
+  boards: "Boards",
+  surface: "Ice / pitch logos",
+  kit: "Kit",
+  naming: "Naming rights",
+  broadcast: "Broadcast",
   social: "Social",
   hospitality: "Hospitality",
   print: "Print",
@@ -116,6 +122,31 @@ export function PartnerReportView({ report, basePath }: { report: NonNullable<Pa
           detail={t.queried ? `${t.queried} queried` : isClub ? "None queried" : undefined}
         />
       </section>
+
+      {report.value && (
+        <section className="border-b py-6">
+          <h2 className="text-sm font-semibold">Estimated value delivered</h2>
+          <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-3">
+            <div>
+              <p className="text-3xl font-semibold tabular-nums tracking-tight">{formatMoney(report.value.total, report.currency)}</p>
+              <p className="text-xs text-muted-foreground">
+                {formatMoney(report.value.deliverablesValue, report.currency)} in branding and content
+                {report.value.benefitsValue > 0 && `, ${formatMoney(report.value.benefitsValue, report.currency)} in tickets and hospitality used`}
+              </p>
+            </div>
+            {isClub && report.value.fee !== null && (
+              <div>
+                <p className="text-3xl font-semibold tabular-nums tracking-tight">{report.value.ratio ? `${report.value.ratio.toFixed(1)}×` : "–"}</p>
+                <p className="text-xs text-muted-foreground">the fee for the same period ({formatMoney(report.value.fee, report.currency)}). Only your team sees this.</p>
+              </div>
+            )}
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Based on {report.organisation}&apos;s rate card for what was delivered{report.period.to > report.today ? " so far" : ""}. An estimate, not an audited media value.
+            {isClub && report.value.unpriced > 0 && ` ${report.value.unpriced} delivered items have no rate yet.`}
+          </p>
+        </section>
+      )}
 
       {report.byPlacement.length > 0 && (
         <section className="border-b py-6">

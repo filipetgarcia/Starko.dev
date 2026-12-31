@@ -15,6 +15,7 @@ import {
   Wine,
   KanbanSquare,
   Newspaper,
+  FileText,
   LayoutDashboard,
   Link2,
   ListChecks,
@@ -43,6 +44,7 @@ export const navGroups: NavGroup[] = [
     label: "Growth",
     items: [
       { title: "Pipeline", href: "/pipeline", icon: KanbanSquare },
+      { title: "Proposals", href: "/proposals", icon: FileText },
       { title: "Intelligence", href: "/intelligence", icon: Newspaper },
     ],
   },

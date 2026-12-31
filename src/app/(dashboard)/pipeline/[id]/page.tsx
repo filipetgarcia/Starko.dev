@@ -8,6 +8,10 @@ import { Empty, PageHeader, Section, Stat, inputClass, selectClass, textareaClas
 import { Button, buttonVariants } from "@/components/ui/button"
 import { fmtDate, fmtDateTime, relativeDue, todayIso } from "@/lib/format"
 import { HealthCard } from "@/components/health-card"
+import { STATUS_LABELS as PROPOSAL_LABELS, STATUS_STYLE as PROPOSAL_STYLE, totals, type Line, type ProposalStatus } from "@/lib/proposals"
+import { createProposal } from "../../proposals/actions"
+import { seasonOf } from "@/lib/reports"
+import { getValueDelivered } from "@/lib/valuation"
 import { getPartnerHealth } from "@/lib/health"
 import { SIGNAL_LABELS, SIGNAL_STYLE, type Signal } from "@/lib/intel"
 import { DEAL_COLUMNS, KIND_LABELS, OPEN_STAGES, STAGES, companyName, deliveryRecord, money as formatMoney, stageChance, type Deal } from "@/lib/pipeline"
@@ -31,7 +35,7 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
   if (!data) notFound()
   const deal = data as unknown as Deal
 
-  const [{ data: activities }, { data: intel }, { data: prospect }, { data: contract }, record] = await Promise.all([
+  const [{ data: activities }, { data: intel }, { data: prospect }, { data: contract }, record, { data: proposals }] = await Promise.all([
     supabase.from("deal_activities").select("id, kind, body, created_by, created_at").eq("deal_id", id).order("created_at", { ascending: false }).limit(50),
     supabase
       .from("intel_items")
@@ -48,8 +52,17 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
       ? supabase.from("contracts").select("id, title, ends_on").eq("id", deal.contract_id).maybeSingle()
       : Promise.resolve({ data: null }),
     deal.partner_id ? deliveryRecord(org, deal.partner_id) : Promise.resolve(null),
+    supabase
+      .from("proposals")
+      .select("id, title, status, years, discount_pct, created_at, proposal_lines(quantity, times, unit_price)")
+      .eq("deal_id", id)
+      .order("created_at", { ascending: false }),
   ])
-  const health = deal.partner_id ? (await getPartnerHealth(org, deal.partner_id)).get(deal.partner_id) : undefined
+  const [healthMap, valueMap] = deal.partner_id
+    ? await Promise.all([getPartnerHealth(org, deal.partner_id), getValueDelivered(org, { from: seasonOf(todayIso()).from, to: todayIso() }, deal.partner_id)])
+    : [null, null]
+  const health = deal.partner_id ? healthMap?.get(deal.partner_id) : undefined
+  const value = deal.partner_id ? valueMap?.get(deal.partner_id) : undefined
 
   const today = todayIso()
   const currency = workspace.organisation!.currency
@@ -148,6 +161,40 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="flex flex-col gap-6">
+          <Section
+            title="Proposals"
+            actions={
+              isOpen ? (
+                <form action={createProposal.bind(null, deal.id)}>
+                  <Button type="submit" size="sm" variant={proposals?.length ? "outline" : "default"}>
+                    {proposals?.length ? "New version" : "Create proposal"}
+                  </Button>
+                </form>
+              ) : undefined
+            }
+            flush
+          >
+            {proposals?.length ? (
+              <ul className="divide-y">
+                {proposals.map((pr) => (
+                  <li key={pr.id}>
+                    <Link href={`/proposals/${pr.id}`} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted/50">
+                      <span className="min-w-0 flex-1 truncate">{pr.title}</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {money(totals(pr.proposal_lines as Line[], pr.discount_pct, pr.years).perYear)} a year
+                      </span>
+                      <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${PROPOSAL_STYLE[pr.status as ProposalStatus]}`}>
+                        {PROPOSAL_LABELS[pr.status as ProposalStatus]}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Empty>Build a priced package from your inventory and send it as a link they can accept.</Empty>
+            )}
+          </Section>
+
           {isOpen && (
             <Section title="Next step" description={deal.next_step_due && deal.next_step_due < today ? "This is overdue." : undefined}>
               <ActionForm action={setNextStep.bind(null, deal.id)} submitLabel="Save next step">
@@ -216,6 +263,13 @@ export default async function DealPage({ params }: PageProps<"/pipeline/[id]">) 
                     <dt className="text-xs text-muted-foreground">Tickets used</dt>
                     <dd className="text-lg font-semibold tabular-nums">{record.ticketsUsed}</dd>
                   </div>
+                  {value && value.total > 0 && (
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Value delivered this season</dt>
+                      <dd className="text-lg font-semibold tabular-nums">{money(value.total)}</dd>
+                      {value.ratio && <dd className="text-xs text-muted-foreground">{value.ratio.toFixed(1)}× the fee so far</dd>}
+                    </div>
+                  )}
                 </dl>
               ) : (
                 <p className="text-sm text-muted-foreground">Nothing due yet.</p>

@@ -4,16 +4,19 @@ import { ActionForm, Field } from "@/components/action-form"
 import { Empty, inputClass, PageHeader, Section, selectClass } from "@/components/page-header"
 import { PLACEMENT_LABELS } from "@/lib/contracts"
 import { addDays, fmtDay, todayIso } from "@/lib/format"
+import { currencySymbol, formatMoney } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { ALLOCATION_RATE_KEYS, getRates, PLACEMENT_RATE_KEYS } from "@/lib/valuation"
 import { getWorkspace } from "@/lib/workspace"
 
 import { createItem, deleteItem, updateItem } from "../contracts/actions"
+import { saveRates } from "./actions"
 
 export const metadata: Metadata = { title: "Inventory" }
 
-type Item = { id: string; name: string; placement: string | null; unit: string; capacity_per_match: number; notes: string | null }
+type Item = { id: string; name: string; placement: string | null; unit: string; capacity_per_match: number; notes: string | null; rate: number | null }
 
-function ItemFields({ i }: { i?: Item }) {
+function ItemFields({ i, currency }: { i?: Item; currency: string }) {
   return (
     <div className="flex flex-col gap-2 sm:flex-row">
       <Field label="Name">
@@ -34,6 +37,9 @@ function ItemFields({ i }: { i?: Item }) {
       <Field label="Counted in">
         <input name="unit" defaultValue={i?.unit ?? "slots"} placeholder="slots, minutes, boxes" className={inputClass} />
       </Field>
+      <Field label={`Rate per unit, each match (${currencySymbol(currency)})`} hint="Used for valuation and proposals">
+        <input name="rate" inputMode="decimal" defaultValue={i?.rate ?? ""} className={inputClass} />
+      </Field>
     </div>
   )
 }
@@ -42,8 +48,9 @@ export default async function InventoryPage() {
   const workspace = await getWorkspace()
   const org = workspace.organisation!.id
   const supabase = createAdminClient()
-  const [{ data: itemsData }, { data: fixtures }] = await Promise.all([
-    supabase.from("inventory_items").select("id, name, placement, unit, capacity_per_match, notes").eq("organisation_id", org).order("name"),
+  const currency = workspace.organisation!.currency
+  const [{ data: itemsData }, { data: fixtures }, rates] = await Promise.all([
+    supabase.from("inventory_items").select("id, name, placement, unit, capacity_per_match, notes, rate").eq("organisation_id", org).order("name"),
     supabase
       .from("fixtures")
       .select("id, opponent, kickoff, competition")
@@ -52,6 +59,7 @@ export default async function InventoryPage() {
       .gte("kickoff", `${addDays(todayIso(), -1)}T00:00:00Z`)
       .order("kickoff")
       .limit(8),
+    getRates(org),
   ])
   const items = (itemsData ?? []) as Item[]
   const fixtureIds = (fixtures ?? []).map((f) => f.id)
@@ -153,11 +161,12 @@ export default async function InventoryPage() {
                     <span className="font-medium">{i.name}</span>
                     <span className="text-muted-foreground">
                       {PLACEMENT_LABELS[i.placement ?? "other"]} · {i.capacity_per_match} {i.unit} a match
+                      {i.rate != null && ` · ${formatMoney(i.rate, currency)} each`}
                     </span>
                   </summary>
                   <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-4">
                     <ActionForm action={updateItem.bind(null, i.id)}>
-                      <ItemFields i={i} />
+                      <ItemFields i={i} currency={currency} />
                     </ActionForm>
                     <ActionForm action={deleteItem.bind(null, i.id)} submitLabel="Remove" variant="outline" className="flex items-center gap-2">
                       {null}
@@ -172,9 +181,28 @@ export default async function InventoryPage() {
         )}
       </Section>
 
+      <Section
+        title="Rate card"
+        description="What each thing is worth when it's delivered. Starko uses it to estimate the value each partner received, and to price proposals. Inventory rates above take priority over these."
+      >
+        <ActionForm action={saveRates}>
+          <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+            {[...PLACEMENT_RATE_KEYS, ...ALLOCATION_RATE_KEYS].map(([key, label]) => (
+              <label key={key} className="flex items-center justify-between gap-3 text-sm">
+                <span className="text-muted-foreground">{label}</span>
+                <span className="flex items-center gap-1">
+                  <span className="text-xs text-muted-foreground">{currencySymbol(currency)}</span>
+                  <input name={key} inputMode="decimal" defaultValue={rates.get(key) ?? ""} className={`${inputClass} w-28`} />
+                </span>
+              </label>
+            ))}
+          </div>
+        </ActionForm>
+      </Section>
+
       <Section title="Add inventory" description="For example: 20 LED rotation slots of 30 seconds a match, 4 in-bowl screen slots, 12 hospitality boxes.">
         <ActionForm action={createItem} submitLabel="Add" resetOnSuccess>
-          <ItemFields />
+          <ItemFields currency={currency} />
         </ActionForm>
       </Section>
     </div>

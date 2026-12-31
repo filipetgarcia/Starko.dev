@@ -132,6 +132,8 @@ async function readRight(orgId: string, fd: FormData) {
   const allocationKind = str(fd, "allocation_kind", 20)
   const due = isoDate(fd, "due_date")
   if (kind === "deliverable" && cadence === "once" && !due) return { error: "Set the date for a one-off right." }
+  const unitValue = parseMoney(str(fd, "unit_value", 30))
+  if (unitValue !== null && !Number.isFinite(unitValue)) return { error: "The value should be a number, e.g. 300." }
   return {
     row: {
       kind,
@@ -146,6 +148,7 @@ async function readRight(orgId: string, fd: FormData) {
       inventory_item_id: kind === "deliverable" ? inventoryId : null,
       units: kind === "deliverable" && inventoryId ? (units ?? 1) : null,
       allocation_kind: kind === "allocation" ? (ALLOCATION_KINDS.has(allocationKind) ? allocationKind : "tickets") : null,
+      unit_value: kind === "deliverable" ? unitValue : null,
     },
   }
 }
@@ -220,9 +223,12 @@ function readItem(fd: FormData) {
   const placement = str(fd, "placement", 20)
   if (!name) return { error: "Name it, e.g. LED rotation slots." }
   if (!Number.isFinite(capacity) || capacity < 1) return { error: "How many are available each match? A whole number from 1." }
+  const rate = parseMoney(str(fd, "rate", 30))
+  if (rate !== null && !Number.isFinite(rate)) return { error: "The rate should be a number, e.g. 250." }
   return {
     row: {
       name,
+      rate,
       capacity_per_match: capacity,
       unit: str(fd, "unit", 30) || "slots",
       placement: PLACEMENTS.has(placement) ? placement : "other",

@@ -41,11 +41,12 @@ export type Right = {
   inventory_item_id: string | null
   units: number | null
   allocation_kind: string | null
+  unit_value: number | null
   position: number
 }
 
 export const RIGHT_COLUMNS =
-  "id, contract_id, kind, title, cadence, quantity, competition, placement, source, requires_asset, due_date, inventory_item_id, units, allocation_kind, position"
+  "id, contract_id, kind, title, cadence, quantity, competition, placement, source, requires_asset, due_date, inventory_item_id, units, allocation_kind, unit_value, position"
 
 export const londonDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(iso))
 

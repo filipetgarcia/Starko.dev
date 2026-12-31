@@ -169,6 +169,9 @@ export function RightFields({
             <option value="league">League requirement</option>
           </select>
         </Field>
+        <Field label="Value each time" hint="Optional. Overrides the rate card for this right">
+          <input name="unit_value" inputMode="decimal" defaultValue={r?.unit_value ?? ""} className={inputClass} />
+        </Field>
         <label className="flex h-8 items-center gap-2 text-sm">
           <input type="checkbox" name="requires_asset" defaultChecked={r?.requires_asset ?? true} />
           Needs artwork

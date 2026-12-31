@@ -1,6 +1,7 @@
 import { addDays, todayIso } from "@/lib/format"
 import { withProofUrls } from "@/lib/storage"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { getValueDelivered } from "@/lib/valuation"
 
 export type Period = { from: string; to: string; label: string; key: string }
 
@@ -57,8 +58,9 @@ export type PartnerReport = Awaited<ReturnType<typeof getPartnerReport>>
 // One partner's delivery for a period: what was owed, what was delivered, the proof, and the extras.
 export async function getPartnerReport(org: string, partnerId: string, period: Period, audience: "club" | "partner") {
   const supabase = createAdminClient()
-  const [orgRes, partnerRes, obligationsRes, activationsRes, allocationsRes, requestsRes, assetsRes] = await Promise.all([
-    supabase.from("organisations").select("name").eq("id", org).single(),
+  const valueTo = period.to < todayIso() ? period.to : todayIso()
+  const [orgRes, partnerRes, obligationsRes, activationsRes, allocationsRes, requestsRes, assetsRes, valueMap] = await Promise.all([
+    supabase.from("organisations").select("name, currency").eq("id", org).single(),
     supabase.from("partners").select("id, name, tier, contact_name, contract_end").eq("id", partnerId).eq("organisation_id", org).maybeSingle(),
     supabase
       .from("obligations")
@@ -91,8 +93,10 @@ export async function getPartnerReport(org: string, partnerId: string, period: P
       .eq("organisation_id", org)
       .eq("partner_id", partnerId)
       .eq("lifecycle", "live"),
+    getValueDelivered(org, { from: period.from, to: valueTo }, partnerId),
   ])
   if (!partnerRes.data) return null
+  const value = valueMap.get(partnerId) ?? null
 
   type RawProof = {
     id: string
@@ -176,6 +180,8 @@ export async function getPartnerReport(org: string, partnerId: string, period: P
 
   return {
     organisation: orgRes.data?.name ?? "",
+    currency: orgRes.data?.currency ?? "GBP",
+    value: value && value.total > 0 ? value : null,
     partner: partnerRes.data,
     period,
     audience,
