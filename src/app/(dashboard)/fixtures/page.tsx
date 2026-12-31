@@ -10,6 +10,7 @@ import { toUkInput } from "@/lib/form-values"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getWorkspace } from "@/lib/workspace"
 import { createFixture, deleteFixture, updateFixture } from "./actions"
+import { requestTz, TIMEZONES } from "@/lib/tz"
 
 export const metadata: Metadata = { title: "Fixtures" }
 
@@ -23,6 +24,9 @@ type Fixture = {
   activations: { id: string }[]
 }
 
+// "UK time", "Czechia time": which zone the times on this page are in.
+const zoneName = () => `${(TIMEZONES.find(([z]) => z === requestTz())?.[1] ?? "UK").split(" (")[0]} time`
+
 function FixtureFields({ f }: { f?: Fixture }) {
   return (
     <div className="grid gap-2 sm:grid-cols-[1.4fr_1fr_1.2fr_110px]">
@@ -32,7 +36,7 @@ function FixtureFields({ f }: { f?: Fixture }) {
       <Field label="Competition">
         <input name="competition" defaultValue={f?.competition ?? ""} placeholder="League, Cup…" className={inputClass} />
       </Field>
-      <Field label="Kick-off (UK time)">
+      <Field label={`Kick-off (${zoneName()})`}>
         <input name="kickoff" type="datetime-local" required defaultValue={f ? toUkInput(f.kickoff) : undefined} className={inputClass} />
       </Field>
       <Field label="Venue">
@@ -106,7 +110,7 @@ export default async function FixturesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Fixtures" description="Every match, and the deliverables and activations tied to it. Times are UK time." />
+      <PageHeader title="Fixtures" description={`Every match, and the deliverables and activations tied to it. Times are in ${zoneName()}.`} />
 
       <Section title="Add a match">
         <ActionForm action={createFixture} submitLabel="Add match" resetOnSuccess>
