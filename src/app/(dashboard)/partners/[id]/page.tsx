@@ -12,7 +12,7 @@ import { LinkForm } from "@/components/link-form"
 import { Empty, PageHeader, Section, Stat, inputClass, selectClass } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { fmtDate, fmtDay, plural, relativeDue } from "@/lib/format"
+import { fmtDate, fmtDateTime, fmtDay, plural, relativeDue } from "@/lib/format"
 import { KIND_LABELS, getPartnerDetail } from "@/lib/partners"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { ALL_ACCEPTED } from "@/lib/specs"
@@ -49,6 +49,13 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
       .order("ends_on", { ascending: false }),
     getPartnerHealth(workspace.organisation!.id, id),
   ])
+  const { data: recent } = await createAdminClient()
+    .from("activity_log")
+    .select("id, actor, actor_kind, summary, created_at")
+    .eq("organisation_id", workspace.organisation!.id)
+    .eq("partner_id", id)
+    .order("created_at", { ascending: false })
+    .limit(8)
   const health = healthMap.get(id)
 
   const { partner, assets, allocations, requests, obligations, proof, activations, hubToken } = detail
@@ -381,6 +388,32 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
           </ul>
         ) : (
           <Empty>No contract yet. Deliverables for this partner are entered by hand.</Empty>
+        )}
+      </Section>
+
+      <Section
+        title="Recent activity"
+        description="Changes by your team and by the partner in their hub."
+        actions={
+          <Link href={`/activity?partner=${id}`} className="text-xs text-muted-foreground underline">
+            Full log
+          </Link>
+        }
+        flush
+      >
+        {recent?.length ? (
+          <ul className="divide-y">
+            {recent.map((r) => (
+              <li key={r.id} className="flex items-start gap-3 px-4 py-2 text-sm">
+                <span className="w-24 shrink-0 text-xs text-muted-foreground">{fmtDateTime(r.created_at)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{r.actor}</span> {r.summary}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>Nothing recorded yet.</Empty>
         )}
       </Section>
 

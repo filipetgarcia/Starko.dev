@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 
 import type { FormState } from "@/components/action-form"
+import { logActivity } from "@/lib/activity"
 import { str } from "@/lib/form-values"
 import { CURRENCIES } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -21,6 +22,7 @@ export async function saveClubSettings(_prev: FormState, fd: FormData): Promise<
     .update({ name, currency, guest_cutoff_hours: cutoff })
     .eq("id", w.organisation!.id)
   if (error) return { ok: false, message: "Couldn't save. Try again." }
+  await logActivity({ org: w.organisation!.id, actor: w.displayName, action: "settings.updated", entity: "settings", summary: `Updated club settings (currency ${currency}, guest names close ${cutoff}h before)` })
   revalidatePath("/", "layout")
   return { ok: true, message: "Saved. It can take a few minutes to show everywhere." }
 }

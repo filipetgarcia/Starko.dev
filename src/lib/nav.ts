@@ -13,6 +13,8 @@ import {
   FolderOpen,
   Handshake,
   Wine,
+  Banknote,
+  History,
   KanbanSquare,
   Newspaper,
   FileText,
@@ -54,6 +56,7 @@ export const navGroups: NavGroup[] = [
       { title: "Contracts", href: "/contracts", icon: FileSignature },
       { title: "Inventory", href: "/inventory", icon: Boxes },
       { title: "Hospitality", href: "/hospitality", icon: Wine },
+      { title: "Payments", href: "/payments", icon: Banknote },
     ],
   },
   {
@@ -76,6 +79,7 @@ export const navGroups: NavGroup[] = [
     label: "Settings",
     items: [
       { title: "Team", href: "/team", icon: Users },
+      { title: "Activity log", href: "/activity", icon: History },
       { title: "Import", href: "/import", icon: FileSpreadsheet },
       { title: "Notifications", href: "/notifications", icon: Bell },
       { title: "Settings", href: "/settings", icon: Settings },

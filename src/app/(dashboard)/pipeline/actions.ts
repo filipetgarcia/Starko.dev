@@ -5,6 +5,7 @@ import { redirect } from "next/navigation"
 
 import type { FormState } from "@/components/action-form"
 import { email as readEmail, isoDate, optStr, str } from "@/lib/form-values"
+import { logActivity } from "@/lib/activity"
 import { parseMoney } from "@/lib/money"
 import { refreshIntel } from "@/lib/intel"
 import { OPEN_STAGES, stageLabel, type Stage } from "@/lib/pipeline"
@@ -32,7 +33,12 @@ function readValue(fd: FormData) {
 }
 
 async function log(org: string, dealId: string, kind: string, body: string, who: string | null) {
-  await createAdminClient().from("deal_activities").insert({ organisation_id: org, deal_id: dealId, kind, body: body.slice(0, 2000), created_by: who })
+  const supabase = createAdminClient()
+  await supabase.from("deal_activities").insert({ organisation_id: org, deal_id: dealId, kind, body: body.slice(0, 2000), created_by: who })
+  if (kind === "stage" || kind === "system") {
+    const { data: d } = await supabase.from("deals").select("title, partner_id").eq("id", dealId).maybeSingle()
+    await logActivity({ org, actor: who ?? "Someone", action: `deal.${kind}`, entity: "deal", entityId: dealId, partnerId: d?.partner_id, summary: `${d?.title ?? "Deal"}: ${body}` })
+  }
 }
 
 // New deal, for an existing partner or a new company (which becomes a prospect).
@@ -208,9 +214,10 @@ export async function convertToPartner(dealId: string) {
 }
 
 export async function deleteDeal(dealId: string, _prev: FormState, fd: FormData): Promise<FormState> {
-  const { org } = await ctx()
+  const { org, who } = await ctx()
   if (fd.get("confirm") !== "on") return { ok: false, message: "Tick the box to confirm." }
-  await createAdminClient().from("deals").delete().eq("id", dealId).eq("organisation_id", org)
+  const { data: gone } = await createAdminClient().from("deals").delete().eq("id", dealId).eq("organisation_id", org).select("title, partner_id").maybeSingle()
+  if (gone) await logActivity({ org, actor: who, action: "deal.deleted", entity: "deal", partnerId: gone.partner_id, summary: `Deleted deal "${gone.title}"` })
   refresh()
   redirect("/pipeline")
 }

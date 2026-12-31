@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import type { ConfirmInput, ConfirmResult, PrepareResult } from "@/components/file-uploader"
 import type { LinkFormState } from "@/components/link-form"
 import { recordAsset, recordLinkAsset } from "@/lib/assets"
+import { logActivity } from "@/lib/activity"
 import { cutoffFor, parseGuestLines } from "@/lib/hospitality"
 import { getAllocations } from "@/lib/partners"
 import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
@@ -17,6 +18,11 @@ export type HubFormState = { ok: boolean; message: string } | null
 async function ctxFor(token: string) {
   const result = await getLinkContext(token)
   return result.ok ? result.ctx : null
+}
+
+// Partners act through their hub link, so the log names the partner company.
+function partnerLog(ctx: NonNullable<Awaited<ReturnType<typeof ctxFor>>>, action: string, entity: string, summary: string, entityId?: string) {
+  return logActivity({ org: ctx.organisation.id, actor: ctx.partner.name, actorKind: "partner", action, entity, entityId, partnerId: ctx.partner.id, summary })
 }
 
 function refresh(token: string, partnerId: string) {
@@ -63,6 +69,7 @@ export async function requestAllocation(token: string, _prev: HubFormState, form
     requested_by: "partner",
   })
   if (error) return { ok: false, message: "Couldn't send the request. Please try again." }
+  await partnerLog(ctx, "request.created", "request", `Requested ${quantity} × ${allocation.label}${note ? `: "${note}"` : ""}`)
 
   refresh(token, ctx.partner.id)
   return { ok: true, message: `Requested ${quantity} × ${allocation.label}. ${ctx.organisation.name} will confirm shortly.` }
@@ -90,6 +97,7 @@ export async function reviewProof(token: string, formData: FormData) {
     .from("proof")
     .update({ partner_status: decision, partner_comment: decision === "queried" ? comment : null, reviewed_at: new Date().toISOString() })
     .eq("id", proofId)
+  await partnerLog(ctx, `proof.${decision}`, "proof", decision === "approved" ? "Signed off proof of delivery" : `Queried proof of delivery${comment ? `: "${comment}"` : ""}`, proofId)
   refresh(token, ctx.partner.id)
 }
 
@@ -153,6 +161,7 @@ export async function confirmHubUpload(token: string, replacesAssetId: string | 
     note: input.note,
   })
   if (!result.ok) return result
+  await partnerLog(ctx, "asset.uploaded", "asset", `${result.replaced ? "Uploaded a new version of" : "Uploaded"} ${input.title || input.fileName}${result.spec.status === "failed" ? " (didn't meet the spec)" : ""}`)
   refresh(token, ctx.partner.id)
   if (result.spec.status === "failed" && result.spec.notes.length)
     return { ok: true, message: `Received, but it doesn't meet the spec: ${result.spec.notes.join(" ")}` }
@@ -179,6 +188,7 @@ export async function addHubLink(
     replacesAssetId,
   })
   if (!result.ok) return { ok: false, message: result.error }
+  await partnerLog(ctx, "asset.linked", "asset", `Shared a link: ${String(formData.get("title") ?? "") || "artwork"}`)
   refresh(token, ctx.partner.id)
   const base = result.replaced ? "New version received. The club can see it now." : "Link received. Thank you."
   return { ok: true, message: result.warning ? `${base} ${result.warning}` : base }
@@ -230,6 +240,7 @@ export async function addHubGuests(token: string, requestId: string, _prev: HubF
     }))
   )
   if (error) return { ok: false, message: "Couldn't save the names. Please try again." }
+  await partnerLog(ctx, "guest.added", "guest", `Named ${lines.length} ${lines.length === 1 ? "guest" : "guests"}: ${lines.map((l) => l.name).join(", ")}`, req.id)
   refresh(token, ctx.partner.id)
   revalidatePath("/hospitality")
   return { ok: true, message: `Added ${lines.length} ${lines.length === 1 ? "guest" : "guests"}.` }
@@ -249,7 +260,8 @@ export async function removeHubGuest(token: string, guestId: string) {
   if (!guest) return
   const found = await guestRequest(ctx, guest.request_id)
   if ("error" in found) return
-  await supabase.from("guests").delete().eq("id", guestId)
+  const { data: removed } = await supabase.from("guests").delete().eq("id", guestId).select("name").maybeSingle()
+  if (removed) await partnerLog(ctx, "guest.removed", "guest", `Removed guest ${removed.name}`, guest.request_id)
   refresh(token, ctx.partner.id)
   revalidatePath("/hospitality")
 }

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation"
 
 import type { ConfirmInput, ConfirmResult, PrepareResult } from "@/components/file-uploader"
 import type { LinkFormState } from "@/components/link-form"
+import { logActivity } from "@/lib/activity"
 import { recordAsset, recordLinkAsset, setLifecycle } from "@/lib/assets"
 import { email, isoDate, optStr, str } from "@/lib/form-values"
 import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
@@ -17,6 +18,12 @@ async function orgId() {
   const id = workspace.organisation?.id
   if (!id) throw new Error("No workspace")
   return id
+}
+
+async function ctxW() {
+  const w = await getActionWorkspace()
+  if (!w.organisation) throw new Error("No workspace")
+  return { org: w.organisation.id, who: w.displayName }
 }
 
 async function ownsPartner(org: string, partnerId: string) {
@@ -73,19 +80,26 @@ export async function ensureHubLink(formData: FormData) {
 }
 
 export async function decideRequest(formData: FormData) {
-  const org = await orgId()
+  const { org, who } = await ctxW()
   const status = String(formData.get("status"))
   if (!["confirmed", "declined"].includes(status)) return
-  await createAdminClient()
+  const { data: req } = await createAdminClient()
     .from("allocation_requests")
     .update({ status })
     .eq("id", String(formData.get("requestId")))
     .eq("organisation_id", org)
+    .select("id, partner_id, quantity, allocations(label), fixtures(opponent)")
+    .maybeSingle()
+  if (req) {
+    const label = (req.allocations as unknown as { label: string } | null)?.label ?? "tickets"
+    const vs = (req.fixtures as unknown as { opponent: string } | null)?.opponent
+    await logActivity({ org, actor: who, action: `request.${status}`, entity: "request", entityId: req.id, partnerId: req.partner_id, summary: `${status === "confirmed" ? "Confirmed" : "Declined"} ${req.quantity} × ${label}${vs ? ` for ${vs}` : ""}` })
+  }
   refresh(String(formData.get("partnerId") ?? "") || undefined)
 }
 
 export async function addAllocation(formData: FormData) {
-  const org = await orgId()
+  const { org, who } = await ctxW()
   const partnerId = String(formData.get("partnerId") ?? "")
   const label = String(formData.get("label") ?? "").trim()
   const total = Number(formData.get("total"))
@@ -93,6 +107,7 @@ export async function addAllocation(formData: FormData) {
   const perUnit = Math.min(100, Math.max(1, Math.round(Number(formData.get("guests_per_unit")) || 1)))
   if (!label || !Number.isFinite(total) || total < 0 || !(await ownsPartner(org, partnerId))) return
   await createAdminClient().from("allocations").insert({ organisation_id: org, partner_id: partnerId, label, total, kind, guests_per_unit: perUnit })
+  await logActivity({ org, actor: who, action: "allocation.added", entity: "request", partnerId, summary: `Added an allocation: ${total} × ${label}` })
   refresh(partnerId)
 }
 
@@ -178,7 +193,7 @@ function readPartner(formData: FormData) {
 }
 
 export async function createPartner(_prev: PartnerFormState, formData: FormData): Promise<PartnerFormState> {
-  const org = await orgId()
+  const { org, who } = await ctxW()
   const { name, mailOk, row } = readPartner(formData)
   if (!name) return { ok: false, message: "Give the partner a name." }
   if (!mailOk) return { ok: false, message: "That email address doesn't look right." }
@@ -187,18 +202,20 @@ export async function createPartner(_prev: PartnerFormState, formData: FormData)
   if (existing) return { ok: false, message: `${name} is already a partner.` }
   const { data, error } = await supabase.from("partners").insert({ organisation_id: org, ...row }).select("id").single()
   if (error || !data) return { ok: false, message: "Couldn't add the partner. Please try again." }
+  await logActivity({ org, actor: who, action: "partner.created", entity: "partner", entityId: data.id, partnerId: data.id, summary: `Added ${name} as a partner` })
   refresh(data.id)
   redirect(`/partners/${data.id}`)
 }
 
 export async function updatePartner(partnerId: string, _prev: PartnerFormState, formData: FormData): Promise<PartnerFormState> {
-  const org = await orgId()
+  const { org, who } = await ctxW()
   if (!(await ownsPartner(org, partnerId))) return { ok: false, message: "Unknown partner." }
   const { name, mailOk, row } = readPartner(formData)
   if (!name) return { ok: false, message: "The partner needs a name." }
   if (!mailOk) return { ok: false, message: "That email address doesn't look right." }
   const { error } = await createAdminClient().from("partners").update(row).eq("id", partnerId).eq("organisation_id", org)
   if (error) return { ok: false, message: "Couldn't save the changes. Please try again." }
+  await logActivity({ org, actor: who, action: "partner.updated", entity: "partner", entityId: partnerId, partnerId, summary: `Updated ${name}'s details` })
   refresh(partnerId)
   return { ok: true, message: "Saved." }
 }

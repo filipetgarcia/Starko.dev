@@ -3,14 +3,17 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 
-import { ActionForm } from "@/components/action-form"
+import { ActionForm, Field } from "@/components/action-form"
 import { ContractFields, RightFields } from "@/components/contract-fields"
-import { Empty, PageHeader, Section, Stat } from "@/components/page-header"
+import { Empty, inputClass, PageHeader, Section, selectClass, Stat } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { describeRight, PLACEMENT_LABELS, RIGHT_COLUMNS, type Right } from "@/lib/contracts"
 import { fmtDate, todayIso } from "@/lib/format"
 import { formatMoney } from "@/lib/money"
+import { PaymentList } from "@/components/payment-list"
+import { FREQUENCIES, getPayments } from "@/lib/payments"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { addPayment, generateSchedule } from "../../payments/actions"
 import { getWorkspace } from "@/lib/workspace"
 
 import { addRight, deleteContract, deleteRight, syncNow, updateContract, updateRight } from "../actions"
@@ -34,10 +37,13 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
     .maybeSingle()
   if (!contract) notFound()
 
-  const [{ data: rightsData }, { data: inventory }] = await Promise.all([
+  const [{ data: rightsData }, { data: inventory }, payments] = await Promise.all([
     supabase.from("contract_rights").select(RIGHT_COLUMNS).eq("contract_id", id).order("position"),
     supabase.from("inventory_items").select("id, name, unit").eq("organisation_id", org).order("name"),
+    getPayments(org, { contractId: id }),
   ])
+  const scheduled = payments.reduce((n, p) => n + Number(p.amount), 0)
+  const paid = payments.filter((p) => p.status === "paid").reduce((n, p) => n + Number(p.amount), 0)
   const rights = (rightsData ?? []) as Right[]
   const rightIds = rights.map((r) => r.id)
   const [{ data: obligations }, { data: allocations }] = rightIds.length
@@ -150,6 +156,56 @@ export default async function ContractPage({ params }: PageProps<"/contracts/[id
         ) : (
           <Empty>No rights yet. Add what the partner gets below.</Empty>
         )}
+      </Section>
+
+      <Section
+        title="Payments"
+        description={
+          payments.length
+            ? `${formatMoney(paid, workspace.organisation!.currency)} paid of ${formatMoney(scheduled, workspace.organisation!.currency)} scheduled`
+            : "When the partner pays. Overdue payments show in the morning email and the partner's health score."
+        }
+        flush
+      >
+        {payments.length > 0 && <PaymentList payments={payments} currency={workspace.organisation!.currency} today={todayIso()} />}
+        <div className={`flex flex-col gap-4 px-4 py-4 ${payments.length ? "border-t" : ""}`}>
+          {!payments.some((p) => p.status !== "planned") && (
+            <ActionForm action={generateSchedule.bind(null, id)} submitLabel={payments.length ? "Replace the schedule" : "Create schedule"} variant={payments.length ? "outline" : "default"}>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Field label="They pay">
+                  <select name="frequency" defaultValue="quarter" className={selectClass}>
+                    {Object.entries(FREQUENCIES).map(([k, f]) => (
+                      <option key={k} value={k}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="First payment due">
+                  <input name="first_due" type="date" defaultValue={contract.starts_on} className={inputClass} />
+                </Field>
+              </div>
+            </ActionForm>
+          )}
+          <details>
+            <summary className="cursor-pointer text-xs text-muted-foreground">Add a single payment</summary>
+            <div className="mt-2">
+              <ActionForm action={addPayment.bind(null, id)} submitLabel="Add payment" resetOnSuccess>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Field label="Due">
+                    <input name="due_date" type="date" required className={inputClass} />
+                  </Field>
+                  <Field label="Amount">
+                    <input name="amount" inputMode="decimal" required className={inputClass} />
+                  </Field>
+                  <Field label="Note">
+                    <input name="note" placeholder="e.g. Signing fee" className={inputClass} />
+                  </Field>
+                </div>
+              </ActionForm>
+            </div>
+          </details>
+        </div>
       </Section>
 
       <div className="grid gap-6 lg:grid-cols-2">

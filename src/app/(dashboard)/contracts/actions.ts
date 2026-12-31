@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 
 import type { FormState } from "@/components/action-form"
+import { logActivity } from "@/lib/activity"
 import { describeSync, syncContract, syncOrgContracts } from "@/lib/contracts"
 import { isoDate, optStr, str } from "@/lib/form-values"
 import { parseMoney } from "@/lib/money"
@@ -18,6 +19,14 @@ const STATUSES = new Set(["draft", "active", "ended"])
 async function org() {
   return (await getActionWorkspace()).organisation!.id
 }
+
+async function ctxW() {
+  const w = await getActionWorkspace()
+  return { orgId: w.organisation!.id, who: w.displayName }
+}
+
+const log = (orgId: string, who: string, action: string, summary: string, partnerId?: string | null, entityId?: string | null) =>
+  logActivity({ org: orgId, actor: who, action, entity: action.startsWith("right") ? "right" : "contract", entityId, partnerId, summary })
 
 function refresh(contractId?: string, partnerId?: string) {
   for (const p of ["/contracts", "/inventory", "/obligations", "/overview", "/partners", "/fixtures", "/reports"]) revalidatePath(p)
@@ -68,7 +77,7 @@ function readContract(fd: FormData) {
 }
 
 export async function createContract(_prev: FormState, fd: FormData): Promise<FormState> {
-  const orgId = await org()
+  const { orgId, who } = await ctxW()
   const supabase = createAdminClient()
   const partnerId = str(fd, "partner_id", 40)
   const { data: partner } = await supabase.from("partners").select("id").eq("id", partnerId).eq("organisation_id", orgId).maybeSingle()
@@ -81,12 +90,13 @@ export async function createContract(_prev: FormState, fd: FormData): Promise<Fo
     .select("id")
     .single()
   if (error || !data) return { ok: false, message: "Couldn't save the contract. Try again." }
+  await log(orgId, who, "contract.created", `Created contract "${read.row.title}" (${read.row.starts_on} to ${read.row.ends_on})`, partnerId, data.id)
   refresh(undefined, partnerId)
   redirect(`/contracts/${data.id}`)
 }
 
 export async function updateContract(contractId: string, _prev: FormState, fd: FormData): Promise<FormState> {
-  const orgId = await org()
+  const { orgId, who } = await ctxW()
   const read = readContract(fd)
   if ("error" in read) return { ok: false, message: read.error! }
   const { data, error } = await createAdminClient()
@@ -98,17 +108,19 @@ export async function updateContract(contractId: string, _prev: FormState, fd: F
     .maybeSingle()
   if (error || !data) return { ok: false, message: "Couldn't save the changes." }
   const sync = await syncContract(orgId, contractId)
+  await log(orgId, who, "contract.updated", `Updated contract "${read.row.title}" (${read.row.status})`, data.partner_id, contractId)
   refresh(contractId, data.partner_id)
   return { ok: true, message: `Saved. ${describeSync(sync)}.` }
 }
 
 export async function deleteContract(contractId: string, _prev: FormState, fd: FormData): Promise<FormState> {
-  const orgId = await org()
+  const { orgId, who } = await ctxW()
   if (fd.get("confirm") !== "on") return { ok: false, message: "Tick the box to confirm." }
   const supabase = createAdminClient()
   const { data: rights } = await supabase.from("contract_rights").select("id").eq("contract_id", contractId).eq("organisation_id", orgId)
   await clearGenerated(orgId, (rights ?? []).map((r) => r.id))
-  const { data } = await supabase.from("contracts").delete().eq("id", contractId).eq("organisation_id", orgId).select("partner_id").maybeSingle()
+  const { data } = await supabase.from("contracts").delete().eq("id", contractId).eq("organisation_id", orgId).select("partner_id, title").maybeSingle()
+  if (data) await log(orgId, who, "contract.deleted", `Deleted contract "${data.title}"`, data.partner_id)
   refresh(undefined, data?.partner_id)
   redirect("/contracts")
 }
@@ -154,7 +166,7 @@ async function readRight(orgId: string, fd: FormData) {
 }
 
 export async function addRight(contractId: string, _prev: FormState, fd: FormData): Promise<FormState> {
-  const orgId = await org()
+  const { orgId, who } = await ctxW()
   const supabase = createAdminClient()
   const { data: contract } = await supabase.from("contracts").select("id, partner_id").eq("id", contractId).eq("organisation_id", orgId).maybeSingle()
   if (!contract) return { ok: false, message: "That contract no longer exists." }
@@ -166,12 +178,13 @@ export async function addRight(contractId: string, _prev: FormState, fd: FormDat
     .insert({ organisation_id: orgId, contract_id: contractId, position: count ?? 0, ...read.row })
   if (error) return { ok: false, message: "Couldn't add it. Try again." }
   const sync = await syncContract(orgId, contractId)
+  await log(orgId, who, "right.added", `Added "${read.row.title}" to a contract. ${describeSync(sync)}`, contract.partner_id, contractId)
   refresh(contractId, contract.partner_id)
   return { ok: true, message: `Added. ${describeSync(sync)}.` }
 }
 
 export async function updateRight(rightId: string, _prev: FormState, fd: FormData): Promise<FormState> {
-  const orgId = await org()
+  const { orgId, who } = await ctxW()
   const read = await readRight(orgId, fd)
   if ("error" in read) return { ok: false, message: read.error! }
   const supabase = createAdminClient()
@@ -188,15 +201,18 @@ export async function updateRight(rightId: string, _prev: FormState, fd: FormDat
     .maybeSingle()
   if (!data) return { ok: false, message: "Couldn't save the changes." }
   const sync = await syncContract(orgId, data.contract_id)
-  refresh(data.contract_id, (data.contracts as unknown as { partner_id: string } | null)?.partner_id)
+  const pid = (data.contracts as unknown as { partner_id: string } | null)?.partner_id
+  await log(orgId, who, "right.updated", `Changed "${read.row.title}". ${describeSync(sync)}`, pid, data.contract_id)
+  refresh(data.contract_id, pid)
   return { ok: true, message: `Saved. ${describeSync(sync)}.` }
 }
 
 export async function deleteRight(rightId: string): Promise<FormState> {
-  const orgId = await org()
+  const { orgId, who } = await ctxW()
   const supabase = createAdminClient()
   await clearGenerated(orgId, [rightId])
-  const { data } = await supabase.from("contract_rights").delete().eq("id", rightId).eq("organisation_id", orgId).select("contract_id").maybeSingle()
+  const { data } = await supabase.from("contract_rights").delete().eq("id", rightId).eq("organisation_id", orgId).select("contract_id, title, contracts(partner_id)").maybeSingle()
+  if (data) await log(orgId, who, "right.deleted", `Removed "${data.title}" from a contract`, (data.contracts as unknown as { partner_id: string } | null)?.partner_id, data.contract_id)
   refresh(data?.contract_id)
   return { ok: true, message: "Removed. Anything already delivered stays in the history." }
 }

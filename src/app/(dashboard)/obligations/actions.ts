@@ -1,5 +1,6 @@
 "use server"
 
+import { logActivity } from "@/lib/activity"
 import { revalidatePath } from "next/cache"
 
 import type { FormState } from "@/components/action-form"
@@ -88,7 +89,7 @@ export async function updateObligation(id: string, _prev: FormState, formData: F
 }
 
 export async function setObligationStatus(formData: FormData) {
-  const { org } = await ctx()
+  const { org, user } = await ctx()
   const id = String(formData.get("obligationId") ?? "")
   const status = String(formData.get("status") ?? "")
   if (!["open", "in_progress", "delivered"].includes(status)) return
@@ -98,6 +99,17 @@ export async function setObligationStatus(formData: FormData) {
     .from("obligations")
     .update({ status, delivered_at: status === "delivered" ? new Date().toISOString() : null })
     .eq("id", id)
+  const { data: ob } = await createAdminClient().from("obligations").select("title, fixtures(opponent)").eq("id", id).maybeSingle()
+  const vs = (ob?.fixtures as unknown as { opponent: string } | null)?.opponent
+  await logActivity({
+    org,
+    actor: user,
+    action: `obligation.${status}`,
+    entity: "obligation",
+    entityId: id,
+    partnerId: existing.partner_id,
+    summary: `Set "${ob?.title ?? "deliverable"}"${vs ? ` (vs ${vs})` : ""} to ${status === "in_progress" ? "in progress" : status}`,
+  })
   refresh(existing.partner_id)
 }
 

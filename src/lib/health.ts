@@ -36,7 +36,7 @@ export async function getPartnerHealth(org: string, partnerId?: string): Promise
   const since = addDays(today, -60)
   const only = partnerId ? { partner_id: partnerId } : {}
 
-  const [partners, obligations, proof, allocations, assets, requests, intel, contracts, deals, links] = await Promise.all([
+  const [partners, obligations, proof, allocations, assets, requests, intel, contracts, deals, links, payments] = await Promise.all([
     supabase.from("partners").select("id, created_at").eq("organisation_id", org).match(partnerId ? { id: partnerId } : {}),
     supabase.from("obligations").select("partner_id, status, due_date").eq("organisation_id", org).lte("due_date", today).match(only),
     supabase
@@ -58,6 +58,7 @@ export async function getPartnerHealth(org: string, partnerId?: string): Promise
     supabase.from("contracts").select("partner_id, ends_on").eq("organisation_id", org).eq("status", "active").gte("ends_on", today),
     supabase.from("deals").select("partner_id, kind, stage").eq("organisation_id", org).eq("kind", "renewal").not("partner_id", "is", null),
     supabase.from("upload_links").select("partner_id").eq("organisation_id", org).neq("status", "revoked").gt("expires_at", new Date().toISOString()),
+    supabase.from("contract_payments").select("partner_id, due_date, amount").eq("organisation_id", org).neq("status", "paid").lt("due_date", addDays(today, -14)).match(only),
   ])
 
   const progress = seasonProgress(today)
@@ -134,6 +135,13 @@ export async function getPartnerHealth(org: string, partnerId?: string): Promise
         score -= 10
         reasons.push({ text: "No activity in their hub for 60+ days", tone: "bad" })
       } else reasons.push({ text: `Active in their hub (${fmtDate(last)})`, tone: "good" })
+    }
+
+    // Money: a payment more than two weeks late is a signal on its own.
+    const late = (payments.data ?? []).filter((p) => p.partner_id === id)
+    if (late.length) {
+      score -= late.length > 1 ? 20 : 12
+      reasons.push({ text: `${late.length} payment${late.length === 1 ? "" : "s"} more than two weeks late (oldest due ${fmtDate(late.sort((a, b) => a.due_date.localeCompare(b.due_date))[0].due_date)})`, tone: "bad" })
     }
 
     // News.

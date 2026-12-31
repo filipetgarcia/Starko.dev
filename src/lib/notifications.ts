@@ -1,5 +1,6 @@
 import { addDays, fmtDate, fmtDay, plural, todayIso } from "@/lib/format"
 import { refreshIntel } from "@/lib/intel"
+import { formatMoney } from "@/lib/money"
 import { ensureRenewals } from "@/lib/pipeline"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getUploadItems } from "@/lib/upload-links"
@@ -85,8 +86,8 @@ export async function buildStaffDigest(org: string, recipients: string[]) {
   const week = addDays(today, 7)
   const fortnight = addDays(today, 14)
 
-  const [orgRes, obligationsRes, requestsRes, proofRes, inboxRes, stepsRes, fixtureRes, dealsRes, intelRes] = await Promise.all([
-    supabase.from("organisations").select("name").eq("id", org).single(),
+  const [orgRes, obligationsRes, requestsRes, proofRes, inboxRes, stepsRes, fixtureRes, dealsRes, intelRes, paymentsRes] = await Promise.all([
+    supabase.from("organisations").select("name, currency").eq("id", org).single(),
     supabase
       .from("obligations")
       .select("title, due_date, requires_asset, asset_id, partners(name), fixtures(opponent)")
@@ -137,6 +138,13 @@ export async function buildStaffDigest(org: string, recipients: string[]) {
       .eq("status", "new")
       .gte("created_at", `${addDays(today, -1)}T07:00:00Z`)
       .order("published_at", { ascending: false }),
+    supabase
+      .from("contract_payments")
+      .select("amount, due_date, status, partners(name)")
+      .eq("organisation_id", org)
+      .neq("status", "paid")
+      .lte("due_date", addDays(today, 7))
+      .order("due_date"),
   ])
 
   type Ob = { title: string; due_date: string; requires_asset: boolean; asset_id: string | null; partners: { name: string } | null; fixtures: { opponent: string } | null }
@@ -185,10 +193,23 @@ export async function buildStaffDigest(org: string, recipients: string[]) {
     })
   const news = (intelRes.data ?? []) as unknown as (Co & { title: string; signal: string })[]
   if (news.length) sections.push({ title: `In the news (${news.length})`, ...top(news.map((n) => `${co(n)}: ${n.title}`)) })
+  type Pay = { amount: number; due_date: string; status: string; partners: { name: string } | null }
+  const pays = (paymentsRes.data ?? []) as unknown as Pay[]
+  const cur = orgRes.data?.currency ?? "GBP"
+  if (pays.length)
+    sections.push({
+      title: `Payments overdue or due this week (${pays.length})`,
+      ...top(
+        pays.map(
+          (p) =>
+            `${p.partners?.name}: ${formatMoney(p.amount, cur)}, ${p.due_date < today ? `overdue since ${fmtDate(p.due_date)}` : `due ${fmtDay(p.due_date)}`}${p.status === "planned" ? " (not invoiced yet)" : ""}`
+        )
+      ),
+    })
 
   const next = fixtureRes.data
   const total =
-    overdue.length + dueSoon.length + artwork.length + steps.length + requests.length + queried.length + (inboxRes.count ?? 0) + deals.length + news.length
+    overdue.length + dueSoon.length + artwork.length + steps.length + requests.length + queried.length + (inboxRes.count ?? 0) + deals.length + news.length + pays.length
   const email: Email = {
     to: recipients,
     subject: total ? `Today: ${plural(total, "thing")} to look at` : "Today: all clear",

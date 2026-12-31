@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 
 import type { FormState } from "@/components/action-form"
+import { logActivity } from "@/lib/activity"
 import { email as readEmail, str } from "@/lib/form-values"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { atLeast, getActionWorkspace, type Role } from "@/lib/workspace"
@@ -43,17 +44,19 @@ export async function inviteMember(_prev: FormState, formData: FormData): Promis
     { onConflict: "email,organisation_id" }
   )
   if (error) return { ok: false, message: "Couldn't save the invite. Try again." }
+  await logActivity({ org, actor: me.displayName, action: "team.invited", entity: "team", summary: `Invited ${em.value} as ${role}` })
   revalidatePath("/team")
   return { ok: true, message: `Invited. Ask them to open Starko's sign-up page and use ${em.value}.` }
 }
 
 export async function revokeInvite(formData: FormData) {
-  const { org } = await admin()
+  const { org, me } = await admin()
   await createAdminClient()
     .from("invites")
     .delete()
     .eq("organisation_id", org)
     .eq("email", String(formData.get("email") ?? ""))
+  await logActivity({ org, actor: me.displayName, action: "team.invite_revoked", entity: "team", summary: `Cancelled the invite for ${String(formData.get("email") ?? "")}` })
   revalidatePath("/team")
 }
 
@@ -76,6 +79,8 @@ export async function changeRole(userId: string, _prev: FormState, formData: For
     return { ok: false, message: "There must always be at least one owner." }
   }
   await supabase.from("memberships").update({ role }).eq("organisation_id", org).eq("user_id", userId)
+  const { data: who } = await supabase.from("memberships").select("display_name").eq("organisation_id", org).eq("user_id", userId).maybeSingle()
+  await logActivity({ org, actor: me.displayName, action: "team.role", entity: "team", summary: `Changed ${who?.display_name ?? "a team member"} from ${target.role} to ${role}` })
   revalidatePath("/team")
   return { ok: true, message: "Saved." }
 }
@@ -92,6 +97,7 @@ export async function removeMember(formData: FormData) {
     .maybeSingle()
   if (!target) return
   if (target.role === "owner" && (!atLeast(me.role, "owner") || (await ownerCount(org)) <= 1)) return
-  await supabase.from("memberships").delete().eq("organisation_id", org).eq("user_id", userId)
+  const { data: gone } = await supabase.from("memberships").delete().eq("organisation_id", org).eq("user_id", userId).select("display_name").maybeSingle()
+  await logActivity({ org, actor: me.displayName, action: "team.removed", entity: "team", summary: `Removed ${gone?.display_name ?? "a team member"} from the team` })
   revalidatePath("/team")
 }

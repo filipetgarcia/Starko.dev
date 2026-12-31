@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 
 import type { FormState } from "@/components/action-form"
 import { str } from "@/lib/form-values"
+import { logActivity } from "@/lib/activity"
 import { parseGuestLines } from "@/lib/hospitality"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getActionWorkspace } from "@/lib/workspace"
@@ -42,6 +43,7 @@ export async function addGuests(requestId: string, _prev: FormState, fd: FormDat
     }))
   )
   if (error) return { ok: false, message: "Couldn't add the names. Try again." }
+  await logActivity({ org, actor: w.displayName, action: "guest.added", entity: "guest", entityId: req.id, partnerId: req.partner_id, summary: `Added ${lines.length} ${lines.length === 1 ? "guest" : "guests"}: ${lines.map((l) => l.name).join(", ")}` })
   refresh()
   const over = lines.length - Math.max(0, free)
   return { ok: true, message: `Added ${lines.length}.${over > 0 ? ` That's ${over} over their allocation.` : ""}` }
@@ -59,6 +61,7 @@ export async function toggleCheckIn(guestId: string, checkedIn: boolean) {
 
 export async function removeGuest(guestId: string) {
   const w = await getActionWorkspace()
-  await createAdminClient().from("guests").delete().eq("id", guestId).eq("organisation_id", w.organisation!.id)
+  const { data } = await createAdminClient().from("guests").delete().eq("id", guestId).eq("organisation_id", w.organisation!.id).select("name, partner_id").maybeSingle()
+  if (data) await logActivity({ org: w.organisation!.id, actor: w.displayName, action: "guest.removed", entity: "guest", partnerId: data.partner_id, summary: `Removed guest ${data.name}` })
   refresh()
 }
