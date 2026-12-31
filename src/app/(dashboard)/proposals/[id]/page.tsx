@@ -15,7 +15,7 @@ import { seasonOf } from "@/lib/reports"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getRates } from "@/lib/valuation"
 import { dealCategory, findClashes } from "@/lib/exclusivity"
-import { freeOf, getInventoryPicture } from "@/lib/inventory"
+import { freeOf, getInventoryPicture, unitLabel } from "@/lib/inventory"
 import { getWorkspace } from "@/lib/workspace"
 
 import { addLine, deleteProposal, draftContract, markSent, redraftIntro, removeLine, updateLine, updateProposal } from "../actions"
@@ -148,7 +148,7 @@ export default async function ProposalPage({ params }: PageProps<"/proposals/[id
                       </span>
                       {!p.contract_id && shortOf(l) && (
                         <span className="mt-0.5 block text-xs font-medium text-amber-700">
-                          Only {shortOf(l)!.free} {shortOf(l)!.unit} free a match after what&apos;s sold
+                          Only {shortOf(l)!.free} {unitLabel(shortOf(l)!.free, shortOf(l)!.unit)} free a match after what&apos;s sold
                           {shortOf(l)!.holds ? " and pencilled in for other proposals" : ""}. See Inventory.
                         </span>
                       )}

@@ -6,7 +6,7 @@ import { PLACEMENT_LABELS } from "@/lib/contracts"
 import Link from "next/link"
 
 import { fmtDate, fmtDay } from "@/lib/format"
-import { freeOf, getInventoryPicture } from "@/lib/inventory"
+import { freeOf, getInventoryPicture, unitLabel } from "@/lib/inventory"
 import { currencySymbol, formatMoney } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { ALLOCATION_RATE_KEYS, getRates, PLACEMENT_RATE_KEYS } from "@/lib/valuation"
@@ -148,7 +148,7 @@ export default async function InventoryPage() {
               <li key={`${h.proposalId}-${h.itemId}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <span className="min-w-0">
                   <Link href={`/proposals/${h.proposalId}`} className="font-medium hover:underline">
-                    {h.company}: {h.units} {h.unit} of {h.item}
+                    {h.company}: {h.units} {unitLabel(h.units, h.unit)} of {h.item}
                   </Link>
                   <span className="block text-xs text-muted-foreground">
                     {h.title} · {h.status === "accepted" ? "accepted, waiting for a contract" : h.validUntil ? `open until ${fmtDate(h.validUntil)}` : "open, no expiry date"}

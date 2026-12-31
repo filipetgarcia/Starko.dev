@@ -269,7 +269,8 @@ export async function draftContract(proposalId: string, _prev: FormState, fd: Fo
   const factor = 1 - Number(p.discount_pct) / 100
   const rights = lines.map((l, i) => {
     const each = Math.round(Number(l.unit_price) * factor * 100) / 100
-    if (l.inventory_item_id) {
+    // Hospitality from inventory (boxes, tables) is used on matches the partner picks, so it becomes an allocation.
+    if (l.inventory_item_id && l.placement !== "hospitality") {
       return {
         organisation_id: org,
         contract_id: contract.id,

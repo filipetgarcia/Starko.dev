@@ -113,3 +113,10 @@ export async function getInventoryPicture(org: string, opts: { fixtureLimit?: nu
 
 // Free per match on the busiest upcoming home match, after what's sold and pencilled in.
 export const freeOf = (p: ItemPicture) => p.capacity - p.busiest - p.held
+
+// "1 boxes" → "1 box". Units are usually simple plurals (slots, boards, boxes, minutes).
+export function unitLabel(n: number, unit: string) {
+  if (n !== 1) return unit
+  if (/xes$|ches$|shes$/.test(unit)) return unit.slice(0, -2)
+  return unit.endsWith("s") ? unit.slice(0, -1) : unit
+}
