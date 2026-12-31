@@ -1,12 +1,14 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 import { redirect } from "next/navigation"
 
 import { analyseEmail, type InboxContext } from "@/lib/ai"
 import { getAllocations } from "@/lib/partners"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getActionWorkspace } from "@/lib/workspace"
+import { alertNewRequest } from "@/lib/alerts"
 
 async function context() {
   const workspace = await getActionWorkspace()
@@ -178,15 +180,21 @@ export async function acceptAction(formData: FormData) {
     const allocations = await getAllocations(org.id, action.partner_id)
     const target = allocations.find((a) => a.kind === "tickets") ?? allocations[0]
     if (target) {
-      await supabase.from("allocation_requests").insert({
-        organisation_id: org.id,
-        allocation_id: target.id,
-        partner_id: action.partner_id,
-        fixture_id: action.fixture_id,
-        quantity: action.quantity ?? 1,
-        note: action.detail,
-        requested_by: "inbox",
-      })
+      const { data: created } = await supabase
+        .from("allocation_requests")
+        .insert({
+          organisation_id: org.id,
+          allocation_id: target.id,
+          partner_id: action.partner_id,
+          fixture_id: action.fixture_id,
+          quantity: action.quantity ?? 1,
+          note: action.detail,
+          requested_by: "inbox",
+          channel: "inbox",
+        })
+        .select("id")
+        .single()
+      if (created) after(() => alertNewRequest(org.id, created.id))
       status = "done"
     }
   } else if (action.kind === "asset_request" && action.partner_id) {

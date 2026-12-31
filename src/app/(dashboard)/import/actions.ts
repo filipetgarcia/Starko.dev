@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 
 import { ukLocalToIso } from "@/lib/form-values"
 import { IMPORT_SPECS, MAX_IMPORT_ROWS, type ImportKind } from "@/lib/import-spec"
@@ -17,6 +18,8 @@ import {
 } from "@/lib/import-values"
 import { syncOrgContracts } from "@/lib/contracts"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { alertFixtureChange } from "@/lib/alerts"
+import { rescheduleFixture } from "@/lib/fixture-changes"
 import { dayIn } from "@/lib/tz"
 import { getActionWorkspace } from "@/lib/workspace"
 
@@ -95,6 +98,8 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
   type Insert = Record<string, unknown>
   const inserts: Insert[] = []
   const updates: { id: string; values: Insert }[] = []
+  // Fixtures whose date or kick-off changed: moved properly, so everything tied to them follows.
+  const moves: { id: string; kickoff: string }[] = []
 
   if (input.kind === "partners") {
     rows.forEach((r, i) => {
@@ -123,8 +128,10 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
   }
 
   if (input.kind === "fixtures") {
-    const { data: existing } = await supabase.from("fixtures").select("opponent, kickoff").eq("organisation_id", org)
-    const have = new Set((existing ?? []).map((f) => `${key(f.opponent)}|${dayIn(f.kickoff, tz)}`))
+    const { data: existing } = await supabase.from("fixtures").select("id, opponent, kickoff, is_home, competition").eq("organisation_id", org)
+    const have = new Map((existing ?? []).map((f) => [`${key(f.opponent)}|${dayIn(f.kickoff, tz)}`, f]))
+    const nowIso = new Date().toISOString()
+    const claimed = new Set<string>()
     rows.forEach((r, i) => {
       if (!r.opponent) return skip(i, "No opponent.")
       const day = parseDate(r.date)
@@ -134,12 +141,37 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
       const home = parseVenue(r.venue)
       if (home === null) return skip(i, `"${r.venue}" should be H or A (home or away).`)
       const k = `${key(r.opponent)}|${day}`
-      if (have.has(k) || seen.has(k)) return skip(i, `There's already a match against ${r.opponent} on that day.`)
+      if (seen.has(k)) return skip(i, `${r.opponent} on that day appears more than once in the file.`)
       seen.add(k)
+      const kickoff = ukLocalToIso(`${day}T${time}`, tz)
+      // Same match, same day: nothing to do, or a new kick-off time.
+      const sameDay = have.get(k)
+      if (sameDay) {
+        if (new Date(sameDay.kickoff).getTime() === new Date(kickoff).getTime()) return skip(i, `Already in Starko: ${r.opponent} on that day.`)
+        if (!input.update) return skip(i, `${r.opponent} on that day is already in Starko at a different time. Tick "Move matches that have changed" to update it.`)
+        claimed.add(sameDay.id)
+        moves.push({ id: sameDay.id, kickoff })
+        return
+      }
+      // The same fixture on a new date: same opponent, home or away, and competition, not played yet.
+      const candidates = (existing ?? []).filter(
+        (f) =>
+          !claimed.has(f.id) &&
+          f.kickoff >= nowIso &&
+          key(f.opponent) === key(r.opponent) &&
+          f.is_home === home &&
+          key(f.competition ?? "") === key(r.competition || f.competition || "")
+      )
+      if (candidates.length === 1) {
+        if (!input.update) return skip(i, `${r.opponent} is already in Starko on another date. Tick "Move matches that have changed" to move it.`)
+        claimed.add(candidates[0].id)
+        moves.push({ id: candidates[0].id, kickoff })
+        return
+      }
       inserts.push({
         opponent: r.opponent.slice(0, 120),
         competition: r.competition || null,
-        kickoff: ukLocalToIso(`${day}T${time}`, tz),
+        kickoff,
         is_home: home,
       })
     })
@@ -212,7 +244,7 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
     })
   }
 
-  const ready = inserts.length + updates.length
+  const ready = inserts.length + updates.length + moves.length
   const result: ImportResult = {
     ok: true,
     message: "",
@@ -269,15 +301,24 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
     rows_skipped: rows.length - ready,
     created_by: w.displayName,
   })
+  let movedCount = 0
+  for (const m of moves) {
+    const done = await rescheduleFixture(org, m.id, m.kickoff, { source: "import", actor: w.displayName })
+    if (done) {
+      movedCount++
+      after(() => alertFixtureChange(org, done.changeId))
+    }
+  }
   // New matches pick up their contract deliverables straight away.
   const sync = input.kind === "fixtures" ? await syncOrgContracts(org) : null
   for (const p of ["/partners", "/fixtures", "/obligations", "/overview", "/import", "/contracts", "/inventory"]) revalidatePath(p)
 
   const added = inserts.length ? `${inserts.length} added` : ""
   const changed = updates.length ? `${updates.length} updated` : ""
+  const movedText = movedCount ? `${movedCount} ${movedCount === 1 ? "match" : "matches"} moved to a new date or time` : ""
   return {
     ...result,
     imported: ready,
-    message: `Imported: ${[added, changed].filter(Boolean).join(", ")}${toCreate.size ? `, plus ${toCreate.size} new ${toCreate.size === 1 ? "partner" : "partners"}` : ""}.${sync?.created ? ` ${sync.created} ${sync.created === 1 ? "deliverable" : "deliverables"} created from contracts.` : ""}`,
+    message: `Imported: ${[added, changed, movedText].filter(Boolean).join(", ")}${toCreate.size ? `, plus ${toCreate.size} new ${toCreate.size === 1 ? "partner" : "partners"}` : ""}.${sync?.created ? ` ${sync.created} ${sync.created === 1 ? "deliverable" : "deliverables"} created from contracts.` : ""}`,
   }
 }

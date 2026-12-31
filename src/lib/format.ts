@@ -39,3 +39,6 @@ export const initials = (name: string) =>
     .toUpperCase()
 
 export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
+
+// An instant some hours or days ago, as ISO. Kept here so pages don't read the clock while rendering.
+export const hoursAgoIso = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()

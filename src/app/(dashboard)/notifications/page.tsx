@@ -10,14 +10,22 @@ import {
   getSettings,
   renderEmail,
 } from "@/lib/notifications"
+import { loadRequest, requestAlertEmail } from "@/lib/alerts"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { atLeast, getWorkspace } from "@/lib/workspace"
 
-import { saveNotificationSettings, sendTestDigest } from "./actions"
+import { saveAlertSettings, saveNotificationSettings, sendTestDigest } from "./actions"
 
 export const metadata: Metadata = { title: "Notifications" }
 
-const KIND = { staff_digest: "Daily summary", partner_reminder: "Partner reminder", test: "Test" } as const
+const KIND = {
+  staff_digest: "Daily summary",
+  partner_reminder: "Partner reminder",
+  test: "Test",
+  ticketing_alert: "Ticketing alert",
+  request_update: "Request update to partner",
+  fixture_change: "Moved kick-off",
+} as const
 
 function EmailPreview({ html, title }: { html: string; title: string }) {
   return (
@@ -45,6 +53,16 @@ export default async function NotificationsPage() {
       .limit(15),
   ])
   const digestHtml = renderEmail(digest.email, digest.orgName).html
+  // A real recent request, to preview the ticketing alert.
+  const { data: lastReq } = await createAdminClient()
+    .from("allocation_requests")
+    .select("id")
+    .eq("organisation_id", org)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  const sampleReq = lastReq ? await loadRequest(org, lastReq.id) : null
+  const alertHtml = sampleReq ? renderEmail(requestAlertEmail(sampleReq, settings.ticketing_recipients), digest.orgName).html : null
   const canEdit = atLeast(workspace.role, "admin")
   const sendable = partners.reminders.filter((r) => !r.skipReason)
 
@@ -52,7 +70,7 @@ export default async function NotificationsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Notifications"
-        description="A morning summary for your team, and reminders to partners about what they still owe. Both are off until you switch them on, and run once a day at about 7am."
+        description="A morning summary for your team, reminders to partners, and instant emails for ticket requests and moved kick-offs. Everything is off until you switch it on."
       />
 
       {!emailConfigured() && (
@@ -91,6 +109,50 @@ export default async function NotificationsPage() {
           </fieldset>
         </ActionForm>
         {!canEdit && <p className="mt-2 text-xs text-muted-foreground">Only admins can change these.</p>}
+      </Section>
+
+      <Section
+        title="Instant emails"
+        description="Sent the moment something happens, not in the morning summary. Each is off until you switch it on."
+      >
+        <ActionForm action={saveAlertSettings} submitLabel="Save instant emails">
+          <fieldset disabled={!canEdit} className="flex flex-col gap-3">
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="ticketing_alerts" defaultChecked={settings.ticketing_alerts} className="mt-1" />
+              <span>
+                <span className="font-medium">Ticketing team alerts.</span> Every new ticket or hospitality request (from a partner hub, a
+                forwarded email or logged by your team), and every confirmation, goes straight to the ticketing team.
+              </span>
+            </label>
+            <Field label="Ticketing team email addresses" hint="Separate several with commas, e.g. tickets@club.co.uk">
+              <input name="ticketing_recipients" defaultValue={settings.ticketing_recipients.join(", ")} className={inputClass} />
+            </Field>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="partner_request_updates" defaultChecked={settings.partner_request_updates} className="mt-1" />
+              <span>
+                <span className="font-medium">Tell partners when a request is confirmed or declined</span>, with a reminder to add guest names.
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="fixture_change_alerts" defaultChecked={settings.fixture_change_alerts} className="mt-1" />
+              <span>
+                <span className="font-medium">Moved kick-offs: tell the team.</span> The daily-summary list and the ticketing team hear straight away, with what Starko moved.
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="fixture_change_partners" defaultChecked={settings.fixture_change_partners} className="mt-1" />
+              <span>
+                <span className="font-medium">Moved kick-offs: tell affected partners</span> (anyone with tickets, hospitality or deliverables on that match).
+              </span>
+            </label>
+          </fieldset>
+        </ActionForm>
+        {alertHtml && (
+          <div className="mt-4">
+            <p className="mb-2 text-xs text-muted-foreground">What the ticketing team would get for your latest request:</p>
+            <EmailPreview html={alertHtml} title="Ticketing alert preview" />
+          </div>
+        )}
       </Section>
 
       <Section

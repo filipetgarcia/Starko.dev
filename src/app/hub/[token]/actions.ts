@@ -1,11 +1,13 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 
 import type { ConfirmInput, ConfirmResult, PrepareResult } from "@/components/file-uploader"
 import type { LinkFormState } from "@/components/link-form"
 import { recordAsset, recordLinkAsset } from "@/lib/assets"
 import { logActivity } from "@/lib/activity"
+import { alertNewRequest } from "@/lib/alerts"
 import { cutoffFor, parseGuestLines } from "@/lib/hospitality"
 import { getAllocations } from "@/lib/partners"
 import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
@@ -59,16 +61,24 @@ export async function requestAllocation(token: string, _prev: HubFormState, form
     if (!fixture) return { ok: false, message: "Choose a match." }
   }
 
-  const { error } = await createAdminClient().from("allocation_requests").insert({
-    organisation_id: ctx.organisation.id,
-    allocation_id: allocation.id,
-    partner_id: ctx.partner.id,
-    fixture_id: fixtureId,
-    quantity,
-    note,
-    requested_by: "partner",
-  })
-  if (error) return { ok: false, message: "Couldn't send the request. Please try again." }
+  const { data: created, error } = await createAdminClient()
+    .from("allocation_requests")
+    .insert({
+      organisation_id: ctx.organisation.id,
+      allocation_id: allocation.id,
+      partner_id: ctx.partner.id,
+      fixture_id: fixtureId,
+      quantity,
+      note,
+      requested_by: "partner",
+      channel: "hub",
+      raised_by: ctx.partner.name,
+    })
+    .select("id")
+    .single()
+  if (error || !created) return { ok: false, message: "Couldn't send the request. Please try again." }
+  const orgId = ctx.organisation.id
+  after(() => alertNewRequest(orgId, created.id))
   await partnerLog(ctx, "request.created", "request", `Requested ${quantity} × ${allocation.label}${note ? `: "${note}"` : ""}`)
 
   refresh(token, ctx.partner.id)

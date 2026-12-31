@@ -35,6 +35,7 @@ export async function logActivity(a: ActivityInput) {
 
 export const ENTITY_LABELS: Record<string, string> = {
   partner: "Partners",
+  fixture: "Fixtures",
   contract: "Contracts",
   right: "Contract rights",
   payment: "Payments",

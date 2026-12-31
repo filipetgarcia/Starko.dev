@@ -10,7 +10,7 @@ import { HealthBadge } from "@/components/health-card"
 import { getPartnerHealth } from "@/lib/health"
 import { getOverview } from "@/lib/overview"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { todayIso } from "@/lib/format"
+import { fmtDateTime, hoursAgoIso, todayIso } from "@/lib/format"
 import { getWorkspace } from "@/lib/workspace"
 
 export const metadata: Metadata = { title: "Overview" }
@@ -33,6 +33,13 @@ export default async function OverviewPage() {
     supabase.from("proof").select("id", { count: "exact", head: true }).eq("organisation_id", orgId).eq("partner_status", "queried"),
     getPartnerHealth(orgId),
   ])
+  const { data: recentMoves } = await supabase
+    .from("fixture_changes")
+    .select("id, old_kickoff, new_kickoff, created_at, fixture_id, fixtures(opponent, is_home)")
+    .eq("organisation_id", orgId)
+    .gte("created_at", hoursAgoIso(7 * 24))
+    .order("created_at", { ascending: false })
+    .limit(5)
   const needsAttention = partners
     .map((p) => ({ ...p, h: health.get(p.id) }))
     .filter((p) => p.h && (p.h.band === "at_risk" || p.h.band === "watch"))
@@ -89,6 +96,24 @@ export default async function OverviewPage() {
           </Card>
         ))}
       </div>
+
+      {(recentMoves ?? []).length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-medium">Moved this week</p>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {(recentMoves ?? []).map((m) => {
+              const fx = m.fixtures as unknown as { opponent: string; is_home: boolean } | null
+              return (
+                <li key={m.id}>
+                  <Link href={`/fixtures/${m.fixture_id}`} className="hover:underline">
+                    {fx?.is_home === false ? "at" : "vs"} {fx?.opponent}: {fmtDateTime(m.old_kickoff)} → {fmtDateTime(m.new_kickoff)}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
       {needsAttention.length > 0 && (
         <Card className="border shadow-none ring-0">

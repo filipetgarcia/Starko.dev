@@ -27,7 +27,9 @@ export function Section({
   actions,
   children,
   flush,
+  id,
 }: {
+  id?: string
   title: React.ReactNode
   description?: React.ReactNode
   actions?: React.ReactNode
@@ -35,7 +37,7 @@ export function Section({
   flush?: boolean
 }) {
   return (
-    <section className="rounded-xl border bg-card">
+    <section id={id} className="scroll-mt-4 rounded-xl border bg-card">
       <div className="flex flex-col gap-2 px-4 py-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-sm font-semibold">{title}</h2>

@@ -1,12 +1,15 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 
 import type { FormState } from "@/components/action-form"
 import { optStr, str, ukDateTime } from "@/lib/form-values"
 import { syncOrgContracts } from "@/lib/contracts"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getActionWorkspace } from "@/lib/workspace"
+import { alertFixtureChange } from "@/lib/alerts"
+import { rescheduleFixture } from "@/lib/fixture-changes"
 
 async function orgId() {
   const id = (await getActionWorkspace()).organisation?.id
@@ -48,20 +51,31 @@ export async function createFixture(_prev: FormState, formData: FormData): Promi
 }
 
 export async function updateFixture(fixtureId: string, _prev: FormState, formData: FormData): Promise<FormState> {
-  const org = await orgId()
-  const row = read(formData, await clubTz())
+  const w = await getActionWorkspace()
+  const org = w.organisation!.id
+  const row = read(formData, w.organisation!.timezone)
   if (!row.opponent || !row.kickoff) return { ok: false, message: "A match needs an opponent and a kick-off time." }
+  const { kickoff, ...rest } = row
   const { data, error } = await createAdminClient()
     .from("fixtures")
-    .update({ ...row, kickoff: row.kickoff })
+    .update(rest)
     .eq("id", fixtureId)
     .eq("organisation_id", org)
     .select("id")
     .maybeSingle()
   if (error || !data) return { ok: false, message: "Couldn't save the changes." }
-  const sync = await syncOrgContracts(org)
+  // A new kick-off is a reschedule: everything tied to the match moves, and the right people are told.
+  const moved = await rescheduleFixture(org, fixtureId, kickoff, { source: "manual", actor: w.displayName })
+  if (moved) after(() => alertFixtureChange(org, moved.changeId))
+  const sync = moved ? null : await syncOrgContracts(org)
   refresh()
-  const changes = sync.created + sync.updated + sync.removed
+  if (moved) {
+    return {
+      ok: true,
+      message: `Moved.${moved.moved ? ` ${moved.moved} ${moved.moved === 1 ? "date" : "dates"} moved with the match.` : ""} Guest-name deadlines follow the new kick-off.`,
+    }
+  }
+  const changes = sync!.created + sync!.updated + sync!.removed
   return { ok: true, message: `Saved.${changes ? ` ${changes} contract deliverables updated to match.` : ""}` }
 }
 

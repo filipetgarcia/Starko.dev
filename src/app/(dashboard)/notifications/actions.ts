@@ -49,3 +49,32 @@ export async function sendTestDigest(): Promise<FormState> {
   revalidatePath("/notifications")
   return result.ok ? { ok: true, message: `Sent to ${w.email}.` } : { ok: false, message: result.error }
 }
+
+// Instant emails: ticketing alerts, replies to partners, and moved kick-offs.
+export async function saveAlertSettings(_prev: FormState, formData: FormData): Promise<FormState> {
+  const w = await getActionWorkspace("admin")
+  const recipients = String(formData.get("ticketing_recipients") ?? "")
+    .split(/[\s,;]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+  const bad = recipients.find((e) => !EMAIL.test(e))
+  if (bad) return { ok: false, message: `"${bad}" isn't an email address.` }
+  if (recipients.length > 10) return { ok: false, message: "Up to 10 addresses for the ticketing team." }
+  const ticketing = formData.get("ticketing_alerts") === "on"
+  if (ticketing && !recipients.length) return { ok: false, message: "Add the ticketing team's email address." }
+  const { error } = await createAdminClient()
+    .from("notification_settings")
+    .upsert({
+      organisation_id: w.organisation!.id,
+      ticketing_alerts: ticketing,
+      ticketing_recipients: [...new Set(recipients)],
+      partner_request_updates: formData.get("partner_request_updates") === "on",
+      fixture_change_alerts: formData.get("fixture_change_alerts") === "on",
+      fixture_change_partners: formData.get("fixture_change_partners") === "on",
+      updated_at: new Date().toISOString(),
+      updated_by: w.displayName,
+    })
+  if (error) return { ok: false, message: "Couldn't save. Try again." }
+  revalidatePath("/notifications")
+  return { ok: true, message: "Saved." }
+}

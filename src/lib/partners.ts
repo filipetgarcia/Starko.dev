@@ -51,6 +51,9 @@ export type AllocationRequestRecord = {
   status: "requested" | "confirmed" | "declined"
   note: string | null
   requested_by: string
+  channel: string | null
+  raised_by: string | null
+  decided_by: string | null
   created_at: string
   fixture: { opponent: string; kickoff: string } | null
   allocation: { label: string } | null
@@ -127,7 +130,7 @@ export async function getAllocationRequests(organisationId: string, partnerId?: 
   let q = createAdminClient()
     .from("allocation_requests")
     .select(
-      "id, allocation_id, partner_id, quantity, status, note, requested_by, created_at, fixtures(opponent, kickoff), allocations(label), partners(name)"
+      "id, allocation_id, partner_id, quantity, status, note, requested_by, channel, raised_by, decided_by, created_at, fixtures(opponent, kickoff), allocations(label), partners(name)"
     )
     .eq("organisation_id", organisationId)
     .order("created_at", { ascending: false })

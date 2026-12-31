@@ -12,6 +12,11 @@ export type NotificationSettings = {
   partner_reminders: boolean
   reminder_lead_days: number
   reminder_gap_days: number
+  ticketing_alerts: boolean
+  ticketing_recipients: string[]
+  partner_request_updates: boolean
+  fixture_change_alerts: boolean
+  fixture_change_partners: boolean
   updated_at?: string
   updated_by?: string | null
 }
@@ -22,6 +27,11 @@ export const DEFAULT_SETTINGS: NotificationSettings = {
   partner_reminders: false,
   reminder_lead_days: 7,
   reminder_gap_days: 3,
+  ticketing_alerts: false,
+  ticketing_recipients: [],
+  partner_request_updates: false,
+  fixture_change_alerts: false,
+  fixture_change_partners: false,
 }
 
 export const emailConfigured = () => Boolean(process.env.RESEND_API_KEY && process.env.NOTIFY_FROM)
@@ -339,7 +349,9 @@ export async function sendEmail(to: string[], subject: string, html: string, tex
   return { ok: true as const }
 }
 
-async function log(org: string, kind: "staff_digest" | "partner_reminder" | "test", recipient: string, subject: string, result: { ok: boolean; error?: string }, partnerId?: string) {
+export type LogKind = "staff_digest" | "partner_reminder" | "test" | "ticketing_alert" | "request_update" | "fixture_change"
+
+export async function log(org: string, kind: LogKind, recipient: string, subject: string, result: { ok: boolean; error?: string }, partnerId?: string) {
   await createAdminClient().from("notification_log").insert({
     organisation_id: org,
     kind,

@@ -1,12 +1,15 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 import { redirect } from "next/navigation"
 
 import type { ConfirmInput, ConfirmResult, PrepareResult } from "@/components/file-uploader"
 import type { LinkFormState } from "@/components/link-form"
 import { logActivity } from "@/lib/activity"
+import { alertNewRequest, alertRequestDecision } from "@/lib/alerts"
 import { recordAsset, recordLinkAsset, setLifecycle } from "@/lib/assets"
+import { getAllocations } from "@/lib/partners"
 import { email, isoDate, optStr, str } from "@/lib/form-values"
 import { ALL_ACCEPTED, MAX_UPLOAD_BYTES } from "@/lib/specs"
 import { safeFileName, signedUploadUrl } from "@/lib/storage"
@@ -85,7 +88,7 @@ export async function decideRequest(formData: FormData) {
   if (!["confirmed", "declined"].includes(status)) return
   const { data: req } = await createAdminClient()
     .from("allocation_requests")
-    .update({ status })
+    .update({ status, decided_by: who, decided_at: new Date().toISOString() })
     .eq("id", String(formData.get("requestId")))
     .eq("organisation_id", org)
     .select("id, partner_id, quantity, allocations(label), fixtures(opponent)")
@@ -94,8 +97,64 @@ export async function decideRequest(formData: FormData) {
     const label = (req.allocations as unknown as { label: string } | null)?.label ?? "tickets"
     const vs = (req.fixtures as unknown as { opponent: string } | null)?.opponent
     await logActivity({ org, actor: who, action: `request.${status}`, entity: "request", entityId: req.id, partnerId: req.partner_id, summary: `${status === "confirmed" ? "Confirmed" : "Declined"} ${req.quantity} × ${label}${vs ? ` for ${vs}` : ""}` })
+    const id = req.id
+    after(() => alertRequestDecision(org, id))
   }
   refresh(String(formData.get("partnerId") ?? "") || undefined)
+}
+
+const CHANNELS = new Set(["email", "phone", "in_person", "other"])
+
+// A request the partner made outside Starko (email, phone, in person), logged by the club.
+export async function raiseRequest(partnerId: string, _prev: PartnerFormState, formData: FormData): Promise<PartnerFormState> {
+  const { org, who } = await ctxW()
+  if (!(await ownsPartner(org, partnerId))) return { ok: false, message: "That partner no longer exists." }
+  const allocation = (await getAllocations(org, partnerId)).find((a) => a.id === String(formData.get("allocationId") ?? ""))
+  if (!allocation) return { ok: false, message: "Choose which allocation it comes from." }
+  const quantity = Math.floor(Number(formData.get("quantity")))
+  if (!Number.isFinite(quantity) || quantity < 1) return { ok: false, message: "Enter how many." }
+  const fixtureId = String(formData.get("fixtureId") ?? "") || null
+  if (fixtureId) {
+    const { data: fx } = await createAdminClient().from("fixtures").select("id").eq("id", fixtureId).eq("organisation_id", org).maybeSingle()
+    if (!fx) return { ok: false, message: "Choose a match." }
+  }
+  const channel = String(formData.get("channel") ?? "email")
+  const confirmNow = formData.get("confirm") === "on"
+  const note = String(formData.get("note") ?? "").trim().slice(0, 500) || null
+  const { data: created, error } = await createAdminClient()
+    .from("allocation_requests")
+    .insert({
+      organisation_id: org,
+      allocation_id: allocation.id,
+      partner_id: partnerId,
+      fixture_id: fixtureId,
+      quantity,
+      note,
+      requested_by: "club",
+      channel: CHANNELS.has(channel) ? channel : "other",
+      raised_by: who,
+      status: confirmNow ? "confirmed" : "requested",
+      decided_by: confirmNow ? who : null,
+      decided_at: confirmNow ? new Date().toISOString() : null,
+    })
+    .select("id")
+    .single()
+  if (error || !created) return { ok: false, message: "Couldn't save the request. Try again." }
+  const how = { email: "by email", phone: "by phone", in_person: "in person", other: "outside Starko" }[channel] ?? "outside Starko"
+  await logActivity({
+    org,
+    actor: who,
+    action: confirmNow ? "request.confirmed" : "request.created",
+    entity: "request",
+    entityId: created.id,
+    partnerId,
+    summary: `Logged a request made ${how}: ${quantity} × ${allocation.label}${confirmNow ? " (confirmed)" : ""}`,
+  })
+  after(() => alertNewRequest(org, created.id))
+  refresh(partnerId)
+  revalidatePath("/hospitality")
+  const over = quantity > allocation.remaining ? ` That's ${quantity - allocation.remaining} more than they have left this season.` : ""
+  return { ok: true, message: `${confirmNow ? "Confirmed" : "Logged"} ${quantity} × ${allocation.label}.${over}` }
 }
 
 export async function addAllocation(formData: FormData) {

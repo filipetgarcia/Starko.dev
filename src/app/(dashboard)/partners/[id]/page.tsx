@@ -12,7 +12,7 @@ import { LinkForm } from "@/components/link-form"
 import { Empty, PageHeader, Section, Stat, inputClass, selectClass } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { fmtDate, fmtDateTime, fmtDay, plural, relativeDue } from "@/lib/format"
+import { fmtDate, fmtDateTime, fmtDay, hoursAgoIso, plural, relativeDue } from "@/lib/format"
 import { KIND_LABELS, getPartnerDetail } from "@/lib/partners"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { ALL_ACCEPTED } from "@/lib/specs"
@@ -25,11 +25,22 @@ import {
   archiveAsset,
   confirmClubUpload,
   decideRequest,
+  raiseRequest,
   ensureHubLink,
   prepareClubUpload,
   restoreAsset,
   updatePartner,
 } from "../actions"
+
+const CHANNEL_TEXT: Record<string, string> = {
+  hub: "from their hub",
+  inbox: "from a forwarded email",
+  email: "by email",
+  phone: "by phone",
+  in_person: "in person",
+  other: "outside Starko",
+  club: "logged by the club",
+}
 
 export const metadata: Metadata = { title: "Partner" }
 
@@ -57,6 +68,13 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
     .order("created_at", { ascending: false })
     .limit(8)
   const health = healthMap.get(id)
+  const { data: upcoming } = await createAdminClient()
+    .from("fixtures")
+    .select("id, opponent, kickoff, is_home")
+    .eq("organisation_id", workspace.organisation!.id)
+    .gte("kickoff", hoursAgoIso(6))
+    .order("kickoff")
+    .limit(30)
 
   const { partner, assets, allocations, requests, obligations, proof, activations, hubToken } = detail
   const live = assets.filter((a) => a.lifecycle !== "archived")
@@ -262,7 +280,7 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
           </form>
         </Section>
 
-        <Section title="Requests" description="Ticket and hospitality requests from the partner." flush>
+        <Section id="tickets" title="Requests" description="Ticket and hospitality requests: from their hub, forwarded emails, or logged by your team." flush>
           {requests.length === 0 && <Empty>No requests yet.</Empty>}
           <ul className="divide-y">
             {requests.slice(0, 12).map((r) => (
@@ -273,7 +291,9 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
                     {r.fixture ? ` · vs ${r.fixture.opponent}` : ""}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {fmtDate(r.created_at)} · via {r.requested_by}
+                    {fmtDate(r.created_at)} · {CHANNEL_TEXT[r.channel ?? (r.requested_by === "partner" ? "hub" : r.requested_by)] ?? `via ${r.requested_by}`}
+                    {r.raised_by && r.requested_by === "club" ? `, logged by ${r.raised_by}` : ""}
+                    {r.decided_by && r.status !== "requested" ? ` · ${r.status === "confirmed" ? "confirmed" : "declined"} by ${r.decided_by}` : ""}
                     {r.note ? ` · “${r.note}”` : ""}
                   </p>
                 </div>
@@ -298,6 +318,43 @@ export default async function PartnerPage({ params }: PageProps<"/partners/[id]"
               </li>
             ))}
           </ul>
+          {allocations.length > 0 && (
+            <details className="border-t">
+              <summary className="cursor-pointer px-4 py-2.5 text-sm text-muted-foreground">Log a request they made by email or phone</summary>
+              <div className="px-4 pb-4">
+                <ActionForm action={raiseRequest.bind(null, partner.id)} submitLabel="Log request" resetOnSuccess>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <select name="allocationId" required className={selectClass} aria-label="Allocation" defaultValue={allocations[0]?.id}>
+                      {allocations.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.label} ({a.remaining} left)
+                        </option>
+                      ))}
+                    </select>
+                    <select name="fixtureId" className={selectClass} aria-label="Match" defaultValue={upcoming?.[0]?.id ?? ""}>
+                      <option value="">No specific match</option>
+                      {(upcoming ?? []).map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.is_home ? "vs" : "at"} {f.opponent} · {fmtDay(f.kickoff)}
+                        </option>
+                      ))}
+                    </select>
+                    <input name="quantity" type="number" min={1} required placeholder="How many" className={inputClass} />
+                    <select name="channel" className={selectClass} aria-label="How they asked" defaultValue="email">
+                      <option value="email">They emailed</option>
+                      <option value="phone">They phoned</option>
+                      <option value="in_person">In person</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                  <input name="note" placeholder="Note, e.g. names to follow" className={inputClass} />
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="confirm" /> Confirm it now
+                  </label>
+                </ActionForm>
+              </div>
+            </details>
+          )}
         </Section>
 
         <Section

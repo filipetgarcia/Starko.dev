@@ -41,7 +41,8 @@ export const IMPORT_SPECS: Record<ImportKind, ImportSpec> = {
   fixtures: {
     kind: "fixtures",
     title: "Fixtures",
-    description: "One row per match: opponent, date and kick-off time (UK time), competition and home or away.",
+    description: "One row per match: opponent, date and kick-off time (your club's local time), competition and home or away. Re-import an updated list any time: new matches are added, and with the box ticked, moved ones are updated.",
+    updateOption: "Move matches that have changed date or kick-off time (everything tied to them moves too)",
     fields: [
       { key: "opponent", label: "Opponent", required: true, aliases: ["opponent", "opposition", "vs", "versus", "against", "team", "match", "fixture"] },
       { key: "date", label: "Date", required: true, hint: "e.g. 23/01/2027", aliases: ["date", "match date", "fixture date", "day"] },

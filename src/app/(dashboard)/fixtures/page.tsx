@@ -51,12 +51,22 @@ function FixtureFields({ f }: { f?: Fixture }) {
 
 export default async function FixturesPage() {
   const workspace = await getWorkspace()
-  const { data, error } = await createAdminClient()
-    .from("fixtures")
-    .select("id, opponent, competition, kickoff, is_home, obligations(status), activations(id)")
-    .eq("organisation_id", workspace.organisation!.id)
-    .order("kickoff")
+  const [{ data, error }, { data: changes }] = await Promise.all([
+    createAdminClient()
+      .from("fixtures")
+      .select("id, opponent, competition, kickoff, is_home, obligations(status), activations(id)")
+      .eq("organisation_id", workspace.organisation!.id)
+      .order("kickoff"),
+    createAdminClient()
+      .from("fixture_changes")
+      .select("fixture_id, old_kickoff, created_at")
+      .eq("organisation_id", workspace.organisation!.id)
+      .order("created_at", { ascending: true }),
+  ])
   if (error) throw new Error(error.message)
+  // The original kick-off of each moved match (its first recorded time).
+  const originalKickoff = new Map<string, string>()
+  for (const c of changes ?? []) if (!originalKickoff.has(c.fixture_id)) originalKickoff.set(c.fixture_id, c.old_kickoff)
 
   const all = (data ?? []) as unknown as Fixture[]
   const now = new Date().toISOString()
@@ -77,6 +87,9 @@ export default async function FixturesPage() {
                 {fmtDateTime(f.kickoff)} · {relativeDue(f.kickoff.slice(0, 10))}
                 {f.competition ? ` · ${f.competition}` : ""}
               </p>
+              {originalKickoff.has(f.id) && originalKickoff.get(f.id) !== f.kickoff && (
+                <p className="mt-0.5 text-xs font-medium text-amber-700">Moved from {fmtDateTime(originalKickoff.get(f.id)!)}</p>
+              )}
             </div>
             <span className="hidden text-xs text-muted-foreground sm:inline">
               {f.obligations.length} deliverables · {f.activations.length} activations
