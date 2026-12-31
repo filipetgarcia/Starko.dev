@@ -17,6 +17,7 @@ import {
   parseVenue,
 } from "@/lib/import-values"
 import { syncOrgContracts } from "@/lib/contracts"
+import { parseMoney } from "@/lib/money"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { alertFixtureChange } from "@/lib/alerts"
 import { rescheduleFixture } from "@/lib/fixture-changes"
@@ -244,6 +245,90 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
     })
   }
 
+  if (input.kind === "contracts") {
+    const { data: existing } = await supabase.from("contracts").select("id, partner_id, title, starts_on").eq("organisation_id", org)
+    const have = new Map((existing ?? []).map((c) => [`${c.partner_id}|${key(c.title)}|${c.starts_on}`, c.id as string]))
+    const today = new Date().toISOString().slice(0, 10)
+    rows.forEach((r, i) => {
+      const partnerId = partnerFor(i, r.partner, true)
+      if (!partnerId) return
+      if (!r.title) return skip(i, "No contract name, e.g. Principal partnership 2026–28.")
+      const starts = parseDate(r.starts_on)
+      if (!starts) return skip(i, r.starts_on ? `"${r.starts_on}" isn't a start date we can read. Try 01/07/2026.` : "No start date.")
+      const ends = parseDate(r.ends_on)
+      if (!ends) return skip(i, r.ends_on ? `"${r.ends_on}" isn't an end date we can read. Try 30/06/2028.` : "No end date.")
+      if (ends < starts) return skip(i, "The contract ends before it starts.")
+      let fee: number | null = null
+      if (r.annual_value) {
+        const n = parseMoney(r.annual_value)
+        if (n === null || Number.isNaN(n)) return skip(i, `"${r.annual_value}" isn't an amount we can read. Try 25000 or £25,000.`)
+        fee = Math.round(n * 100) / 100
+      }
+      const st = r.status.toLowerCase()
+      const status = !st ? (ends < today ? "ended" : "active") : /draft|pending|negotiat|unsigned/.test(st) ? "draft" : /end|expired|finished|closed|past/.test(st) ? "ended" : /active|live|signed|current|running/.test(st) ? "active" : null
+      if (!status) return skip(i, `"${r.status}" should be active, draft or ended.`)
+      const exclusive = parseBool(r.category_exclusive, false)
+      if (exclusive === null) return skip(i, `"${r.category_exclusive}" should be yes or no.`)
+      const signed = r.signed_on ? parseDate(r.signed_on) : null
+      if (r.signed_on && !signed) return skip(i, `"${r.signed_on}" isn't a signing date we can read.`)
+      const k = `${partnerId}|${key(r.title)}|${starts}`
+      if (seen.has(k)) return skip(i, "This contract appears more than once in the file.")
+      seen.add(k)
+      const values: Insert = {
+        partner_id: partnerId,
+        title: r.title.slice(0, 160),
+        starts_on: starts,
+        ends_on: ends,
+        annual_value: fee,
+        status,
+        category_exclusive: exclusive,
+        signed_on: signed,
+        // Deliverables start from today, so an imported contract doesn't fill up with past, overdue items.
+        track_from: starts > today ? starts : today,
+        notes: r.notes || null,
+      }
+      const existingId = have.get(k)
+      if (existingId) {
+        if (!input.update) return skip(i, "Already in Starko. Tick \"Update\" to change its details.")
+        const { partner_id: _p, track_from: _t, ...rest } = values
+        void _p
+        void _t
+        updates.push({ id: existingId, values: Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== "")) })
+      } else inserts.push(values)
+    })
+  }
+
+  if (input.kind === "inventory") {
+    const { data: existing } = await supabase.from("inventory_items").select("id, name").eq("organisation_id", org)
+    const have = new Map((existing ?? []).map((x) => [key(x.name), x.id as string]))
+    rows.forEach((r, i) => {
+      if (!r.name) return skip(i, "No item name, e.g. Pitchside LED slot.")
+      if (seen.has(key(r.name))) return skip(i, `"${r.name}" appears more than once in the file.`)
+      seen.add(key(r.name))
+      const capacity = parseInt0(r.capacity_per_match)
+      if (!capacity) return skip(i, r.capacity_per_match ? `"${r.capacity_per_match}" should be a whole number above 0.` : "Say how many are available per match.")
+      let rate: number | null = null
+      if (r.rate) {
+        const n = parseMoney(r.rate)
+        if (n === null || Number.isNaN(n)) return skip(i, `"${r.rate}" isn't an amount we can read. Try 350 or £350.`)
+        rate = Math.round(n * 100) / 100
+      }
+      const values: Insert = {
+        name: r.name.slice(0, 120),
+        placement: parsePlacement(r.placement),
+        capacity_per_match: capacity,
+        unit: (r.unit || "slots").toLowerCase().slice(0, 30),
+        rate,
+        notes: r.notes || null,
+      }
+      const existingId = have.get(key(r.name))
+      if (existingId) {
+        if (!input.update) return skip(i, `"${r.name}" is already in your inventory. Tick "Update" to change it.`)
+        updates.push({ id: existingId, values: Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== "")) })
+      } else inserts.push(values)
+    })
+  }
+
   const ready = inserts.length + updates.length + moves.length
   const result: ImportResult = {
     ok: true,
@@ -275,7 +360,7 @@ export async function runImport(input: ImportInput): Promise<ImportResult> {
     }
   }
 
-  const table = input.kind
+  const table = input.kind === "inventory" ? "inventory_items" : input.kind
   for (let i = 0; i < inserts.length; i += 500) {
     const chunk = inserts.slice(i, i + 500).map((r) => ({ organisation_id: org, ...r }))
     const { error } = await supabase.from(table).insert(chunk)

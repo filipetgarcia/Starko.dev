@@ -163,7 +163,7 @@ export function ImportWizard({ initialKind = "partners" }: { initialKind?: Impor
     URL.revokeObjectURL(url)
   }
 
-  const needsPartners = kind === "obligations" || kind === "allocations"
+  const needsPartners = kind === "obligations" || kind === "allocations" || kind === "contracts"
   const done = result?.committed && result.ok
 
   return (

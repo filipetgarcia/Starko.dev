@@ -24,7 +24,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/import">)
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Import from a spreadsheet"
-        description="Bring in partners, fixtures, deliverables and allocations from the Excel files you already keep. Import partners and fixtures first, then deliverables."
+        description="Bring in partners, contracts, fixtures, deliverables, allocations and inventory from the Excel files you already keep. Import partners and fixtures first, then the rest."
       />
       <ImportWizard initialKind={kind} />
       <Section title="Recent imports" flush>

@@ -1,7 +1,7 @@
 // What each spreadsheet import expects. Shared by the browser (column matching, templates)
 // and the server (checking each row). Column names are matched loosely.
 
-export type ImportKind = "partners" | "fixtures" | "obligations" | "allocations"
+export type ImportKind = "partners" | "contracts" | "fixtures" | "obligations" | "allocations" | "inventory"
 
 export type ImportField = {
   key: string
@@ -36,6 +36,28 @@ export const IMPORT_SPECS: Record<ImportKind, ImportSpec> = {
     example: [
       { name: "Harbour Bank", tier: "Principal partner", contact_name: "Priya Shah", contact_email: "priya@harbourbank.example", contract_end: "31/05/2027" },
       { name: "Oakmill Bakery", tier: "Community partner", contact_name: "Lucy Fenn", contact_email: "lucy@oakmill.example", contract_end: "31/05/2027" },
+    ],
+  },
+  contracts: {
+    kind: "contracts",
+    title: "Contracts",
+    description:
+      "One row per contract: who it's with, what it's called, when it runs and the yearly fee. Rights (what the partner gets) are added in Starko afterwards, or import them as deliverables and allocations.",
+    updateOption: "Update contracts that already exist (same partner, name and start date)",
+    fields: [
+      { key: "partner", label: "Partner", required: true, aliases: ["partner", "partner name", "sponsor", "brand", "company", "account", "client"] },
+      { key: "title", label: "Contract", required: true, hint: "e.g. Principal partnership 2026–28", aliases: ["contract", "contract name", "deal", "agreement", "title", "package", "name"] },
+      { key: "starts_on", label: "Starts", required: true, hint: "A date, e.g. 01/07/2026", aliases: ["start", "starts", "start date", "from", "commencement", "term start", "begins"] },
+      { key: "ends_on", label: "Ends", required: true, hint: "A date, e.g. 30/06/2028", aliases: ["end", "ends", "end date", "to", "expiry", "expires", "term end", "until"] },
+      { key: "annual_value", label: "Yearly fee", hint: "e.g. £25,000. Blank if not known", aliases: ["fee", "annual fee", "yearly fee", "value", "annual value", "amount", "price", "per year", "contract value"] },
+      { key: "status", label: "Status", hint: "Active, draft or ended. Blank: worked out from the dates", aliases: ["status", "state", "stage"] },
+      { key: "category_exclusive", label: "Exclusive in category", hint: "Yes or no. Blank means no", aliases: ["exclusive", "exclusivity", "category exclusive", "category exclusivity"] },
+      { key: "signed_on", label: "Signed on", hint: "A date. Blank if not known", aliases: ["signed", "signed on", "signed date", "date signed", "signature date"] },
+      { key: "notes", label: "Notes", aliases: ["notes", "note", "comments", "comment", "details"] },
+    ],
+    example: [
+      { partner: "Harbour Bank", title: "Principal partnership 2026–28", starts_on: "01/07/2026", ends_on: "30/06/2028", annual_value: "£120,000", status: "Active", category_exclusive: "Yes", signed_on: "12/05/2026", notes: "" },
+      { partner: "Oakmill Bakery", title: "Community partner 2026/27", starts_on: "01/07/2026", ends_on: "30/06/2027", annual_value: "£8,000", status: "", category_exclusive: "No", signed_on: "", notes: "Renewal talks in March" },
     ],
   },
   fixtures: {
@@ -90,6 +112,25 @@ export const IMPORT_SPECS: Record<ImportKind, ImportSpec> = {
     example: [
       { partner: "Harbour Bank", label: "Matchday tickets", total: "40", kind: "Tickets", season: "2026/27" },
       { partner: "Harbour Bank", label: "Hospitality seats", total: "20", kind: "Hospitality", season: "2026/27" },
+    ],
+  },
+  inventory: {
+    kind: "inventory",
+    title: "Inventory",
+    description:
+      "What you can sell at each home match: LED slots, boards, boxes, screen spots. Starko uses it to show what's sold, pencilled in and free.",
+    updateOption: "Update items that already exist (matched by name)",
+    fields: [
+      { key: "name", label: "Item", required: true, aliases: ["item", "name", "inventory", "asset", "product", "what", "description"] },
+      { key: "placement", label: "Placement", hint: "LED, in-bowl, concourse, boards, ice/pitch, kit, naming, broadcast, social, hospitality, print or other", aliases: ["placement", "channel", "location", "where", "category", "type", "media"] },
+      { key: "capacity_per_match", label: "Available per match", required: true, hint: "A whole number, e.g. 8", aliases: ["capacity", "available", "per match", "capacity per match", "quantity", "qty", "number", "units available", "slots"] },
+      { key: "unit", label: "Unit", hint: "e.g. slots, boards, boxes. Blank means slots", aliases: ["unit", "units", "measured in", "unit name"] },
+      { key: "rate", label: "Rate per unit per match", hint: "e.g. £400. Blank if not priced", aliases: ["rate", "price", "rate card", "cost", "price per match", "rate per match"] },
+      { key: "notes", label: "Notes", aliases: ["notes", "note", "comments", "comment", "details"] },
+    ],
+    example: [
+      { name: "Pitchside LED, 30-second slot", placement: "LED", capacity_per_match: "12", unit: "slots", rate: "£350", notes: "" },
+      { name: "Executive box", placement: "Hospitality", capacity_per_match: "6", unit: "boxes", rate: "£1,200", notes: "Seats 10" },
     ],
   },
 }
